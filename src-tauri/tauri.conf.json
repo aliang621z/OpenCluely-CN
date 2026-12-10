@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "pill",
-        "title": "Terminal",
+        "title": "终端",
         "url": "index.html",
         "width": 560,
         "height": 48,
@@ -29,7 +29,7 @@
       },
       {
         "label": "answer",
-        "title": "Output",
+        "title": "答案",
         "url": "index.html#answer",
         "width": 760,
         "height": 480,
@@ -46,7 +46,7 @@
       },
       {
         "label": "snipper",
-        "title": "Capture",
+        "title": "截图",
         "url": "index.html#snipper",
         "width": 800,
         "height": 600,
@@ -61,7 +61,7 @@
       },
       {
         "label": "settings",
-        "title": "Preferences",
+        "title": "设置",
         "url": "index.html#settings",
         "width": 720,
         "height": 560,
@@ -77,7 +77,7 @@
       },
       {
         "label": "onboarding",
-        "title": "Setup",
+        "title": "引导",
         "url": "index.html#onboarding",
         "width": 620,
         "height": 560,

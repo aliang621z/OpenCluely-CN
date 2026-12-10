@@ -1,55 +1,109 @@
+<div align="center">
+
+<img src="docs/banner.svg" alt="OpenCluely-CN" width="100%">
+
 # OpenCluely-CN
 
-**OpenCluely 的非官方简体中文版。**
+**OpenCluely 的非官方简体中文版 —— 全界面汉化 + 体验优化**
 
-原项目：[TechyCSR/OpenCluely](https://github.com/TechyCSR/OpenCluely)（Apache-2.0，1.2k+ star）
-上游为纯英文界面，本项目在不改动核心逻辑的前提下补上了完整的中文化层，并重新编译为 Windows 可执行文件。
+[![Release](https://img.shields.io/github/v/release/aliang621z/OpenCluely-CN?style=flat-square&color=22c55e&label=release)](https://github.com/aliang621z/OpenCluely-CN/releases/latest)
+![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?style=flat-square&logo=windows&logoColor=white)
+![Tauri](https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square&logo=tauri&logoColor=white)
+![Language](https://img.shields.io/badge/%E7%95%8C%E9%9D%A2-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-dc2626?style=flat-square)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](LICENSE)
 
-> 本项目与原作者 **TechyCSR 无任何关联**，不代表、也不受其背书。名称中的 `OpenCluely` 仅用于说明来源（nominal use）。
+[**⬇️ 下载**](https://github.com/aliang621z/OpenCluely-CN/releases/latest) ·
+[**📖 改了什么**](MODIFICATIONS.md) ·
+[**🔨 从源码构建**](#从源码构建) ·
+[**🐛 问题反馈**](https://github.com/aliang621z/OpenCluely-CN/issues)
 
-<p align="center">
-  <b>Windows 11 x64</b> · Tauri v2 · Rust · Svelte 5 · 运行时 DOM 汉化 · 单文件分发
-</p>
+</div>
 
 ---
 
 ## 这是什么
 
-一个常驻桌面、屏幕共享时不可见的实时问答助手：捕获屏幕内容或语音，交给多家大模型（Gemini / OpenAI / Groq / OpenRouter / 本地 Ollama）实时给出回答，可选自动把答案逐字键入到目标窗口。
+一个常驻桌面的实时问答助手：把屏幕或麦克风里的内容交给大模型，几秒内给出答案；窗口对屏幕共享隐身，答案可以逐字键入目标输入框。
 
-原版功能一个不少，界面全部中文。
+原项目 [TechyCSR/OpenCluely](https://github.com/TechyCSR/OpenCluely)（Apache-2.0，1.2k+ star）**只提供英文界面**。本仓库在不改动核心逻辑的前提下，补齐了整条中文链路并做了细节优化，重新编译为 Windows 开箱可用的版本。
 
-## 相比上游改了什么
+> 与上游作者无隶属关系，未获其背书。名称中的 `OpenCluely` 仅用于说明来源。
 
-| 范围 | 说明 |
+## ✨ 相比上游
+
+| | 上游英文版 | 本仓库 |
+| :-- | :-- | :-- |
+| 界面语言 | 全英文 | **全中文**（引导 / 设置 / 工具栏 / 答案窗 / 提示） |
+| 动态文案 | `Pause Wait Time (1800 ms)` | **`停顿等待时间（1800 毫秒）`**（数字、单位、括号全部本地化） |
+| 指南页 | 6 条英文长句 | 重写为**中文分步说明**，保留快捷键格式 |
+| 窗口标题 | `Terminal` / `Output` / `Setup` | **`终端` / `答案` / `引导`**（Alt-Tab 里不再是英文） |
+| 检查更新 | 指向上游仓库 | 指向本仓库，**不会被“更新”回英文版** |
+| 应用数据 | `dev.opencluely.app` | `io.github.aliang621z.opencluelycn`（**可与官方版共存**） |
+| 文档 | 英文 README | 中文 README + `MODIFICATIONS.md` + `NOTICE` |
+
+## 🌏 汉化覆盖
+
+- **引导页**：欢迎语、Key 填写、快捷键提示、隐私说明
+- **设置页六个标签**：AI 模型 / 音频与 Whisper / 技能与档案 / 隐身与密钥 / 指南与日志 / 关于
+- **工具栏**：全部按钮 tooltip、状态提示、就绪/聆听/思考等动态状态
+- **答案与对话窗口**：标题、按钮、空状态、错误提示、provider 描述
+- **动态文案**：`自动输入速度（88 WPM）`、`窗口可见度 / 透明度（94%）`、`对话 1 就绪`、`停顿等待时间（1800 毫秒）`
+- **保留英文的部分**（有意为之）：AI 生成的代码块、模型名、`[INFO]/[WARN]` 日志前缀、快捷键名
+
+实现方式见 [MODIFICATIONS.md](MODIFICATIONS.md)：运行时 DOM 翻译层（约 380 条词条 + 18 条正则），不改动业务逻辑，不破坏原有测试。
+
+## 🎨 体验优化
+
+- **中文排版**：统一全角括号、中文标点与语序，避免机翻腔
+- **窗口标题中文化**：任务栏 / Alt-Tab 不再出现 `Terminal`、`Setup`
+- **更新链路自持**：更新检查与 Releases 请求固定本仓库
+- **干净卸载**：独立 `identifier`，控制面板可单独卸载，不影响官方版
+- **发布即用**：Release 包内已带 MinGW 运行库与 WebView2 加载器，解压双击即可
+
+## 📦 下载与安装
+
+前往 [**Releases**](https://github.com/aliang621z/OpenCluely-CN/releases/latest) 下载 `OpenCluely-CN_*_windows-x64.zip`：
+
+```
+OpenCluely-CN-2.0.3-cn.1/
+├── opencluely.exe          主程序
+├── WebView2Loader.dll      WebView2 加载器
+├── libstdc++-6.dll         MinGW 运行库
+├── libwinpthread-1.dll     MinGW 运行库
+├── libgcc_s_seh-1.dll      MinGW 运行库
+├── README.md / README-zh.txt
+└── LICENSE / NOTICE / MODIFICATIONS.md
+```
+
+1. 解压到任意目录（路径建议不含中文），**保持 5 个文件同目录**
+2. 双击 `opencluely.exe`，首次进入中文引导页
+3. 按 `Ctrl+,` 打开设置 → **AI 模型** → 填入自己的 API 密钥（OpenAI / Claude / Gemini / DeepSeek / Groq / OpenRouter / 本地 Ollama）
+
+> 程序未签名，SmartScreen / 360 可能提示“未知发布者”，选择「仍要运行」。
+> 缺少任一 DLL 会报 `找不到 xxx.dll`，这是 MinGW 运行库，不是病毒。
+
+## ⌨️ 常用快捷键
+
+| 快捷键 | 作用 |
 | :-- | :-- |
-| **界面汉化** | 引导页、设置六个标签、工具栏全部悬浮提示、答案与对话窗口、动态数字文案，约 380 条词条 + 18 条正则 |
-| **汉化实现** | 运行时 DOM 翻译层（`src/lib/zh-localize.ts`），不改模板、不破坏测试；AI 输出的代码块保持英文 |
-| **产品标识** | `productName` / `identifier` / `publisher` / `copyright` 改为本仓库，避免与官方版共用应用数据目录 |
-| **更新检查** | 仓库 API 指向上游改为本仓库，不会把你"更新"回英文版 |
-| **文档** | 本 README、`NOTICE`、`CHANGELOG.md`、`MODIFICATIONS.md` |
+| `Ctrl+Shift+S` | 整屏截图并作答 |
+| `Ctrl+Shift+A` | 框选区域截图 |
+| `Alt+R` | 实时语音聆听 / 麦克风输入 |
+| `Ctrl+Shift+C` | 打开答案与对话窗口 |
+| `Ctrl+,` | 设置与 API 密钥 |
+| `Alt+A` | 点击穿透（穿过浮窗点下面的按钮） |
+| `Ctrl+Shift+V` | 隐藏浮窗 |
+| `Ctrl+Alt+Q` | 紧急清除 |
 
-逐文件改动清单见 [MODIFICATIONS.md](MODIFICATIONS.md)（Apache-2.0 §4(b) 要求）。
+## 🖥 运行要求
 
-## 下载
+- Windows 10 2004+ / Windows 11（屏幕共享隐身依赖 `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`）
+- WebView2 运行时（Win11 自带；Win10 缺失时装 Evergreen Runtime）
+- 一个可用的模型 API Key，或本地 Ollama
 
-前往 [Releases](https://github.com/aliang621z/OpenCluely-CN/releases) 下载最新中文版压缩包，解压后**整个目录**一起运行：
+## 🔨 从源码构建
 
-```
-opencluely.exe
-WebView2Loader.dll
-libstdc++-6.dll
-libwinpthread-1.dll
-libgcc_s_seh-1.dll
-```
-
-> 4 个 DLL 是 MinGW 运行库与 WebView2 加载器，**必须与 exe 同目录**，缺一个会提示"找不到 xxx.dll"。
-
-首次启动是中文引导页，按 `Ctrl+,` 打开设置，在 **AI 模型** 页填入 API 密钥即可使用。
-
-## 从源码构建
-
-### 方式一：MSVC（官方推荐）
+### 方式一：MSVC（官方路线）
 
 ```powershell
 npm install
@@ -57,35 +111,68 @@ npm run build
 npx tauri build --bundles nsis
 ```
 
-需要 Rust stable 与 Visual Studio 2022 Build Tools（C++ 桌面开发）+ LLVM。
+需要 Rust stable、Visual Studio 2022 Build Tools（C++ 桌面开发）与 LLVM。
 
-### 方式二：免管理员 GNU 工具链（本项目实测路径）
+### 方式二：免管理员 GNU 工具链（本仓库实测）
 
-本机没有提权条件，改用 winlibs MinGW-w64 + rustup 用户级安装，目标 `x86_64-pc-windows-gnu`：
+没有管理员权限时可用 rustup 用户级安装 + [winlibs](https://winlibs.com/) MinGW-w64，目标 `x86_64-pc-windows-gnu`：
 
 ```powershell
-# 依赖：rustc >= 1.92、gcc 16+ (UCRT posix-seh)、CMake 4、Ninja
 npm install
 npm run build
 cargo build --release --features tauri/custom-protocol
 ```
 
-直接 `cargo build` 而不带 `custom-protocol` feature，会去连 `localhost:1420`，表现为白屏 + `ERR_CONNECTION_REFUSED`。
+两条命令的坑：
 
-GNU 目标下需要处理三个上游兼容问题：
+- 必须带 `--features tauri/custom-protocol`，否则程序去连 `localhost:1420`，表现为白屏 + `ERR_CONNECTION_REFUSED`
+- 必须先把 `npm run build` 产出的 `dist/` 编进去，前端是**编译期嵌入**的
 
-1. `whisper-rs-sys` 的 `build.rs` 对 Windows 无条件传 `/utf-8`（MSVC 专有），MinGW 下需加 `target_env = "msvc"` 判断
-2. 预生成的 `bindings.rs` 按 glibc 布局写了尺寸断言，MinGW 下触发 `attempt to compute 12_usize - 16_usize`，需删除这些 `const _: () = { ... }` 断言块
-3. MinGW 产出 `ggml.a` 无 `lib` 前缀，需补 `libggml*.a` 别名或 `cargo:rustc-link-search`
+GNU 目标另有三处上游兼容问题（详见 [MODIFICATIONS.md](MODIFICATIONS.md)）：
 
-## 许可证
+1. `whisper-rs-sys` 的 `build.rs` 对 Windows 无条件传 `/utf-8`（MSVC 专有），MinGW 下需加 `target_env == "msvc"` 判断
+2. 预生成 `bindings.rs` 含 glibc 尺寸断言，MinGW 下触发 `attempt to compute 12_usize - 16_usize`，需删除这些 `const _: () = {...}` 块
+3. MinGW 产出 `ggml.a` 无 `lib` 前缀，需补 `libggml*.a` 别名
 
-本项目沿用上游 **Apache License 2.0**，全文见 [LICENSE](LICENSE)。
+## 🗂 项目结构
 
-- 你可以自由使用、修改、再分发，包括商用
-- 再分发时请保留 `LICENSE` 与本仓库的 `NOTICE`、`MODIFICATIONS.md`
+```
+src/                  Svelte 5 前端（windows/ 各浮窗，lib/ 逻辑与汉化层）
+src-tauri/            Rust 后端（窗口、Whisper、截图、自动输入）
+  src/platform/       Windows / macOS 平台层（隐身、置顶、点击穿透）
+docs/banner.svg       README 头图
+MODIFICATIONS.md      逐文件改动清单（Apache-2.0 §4(b)）
+NOTICE                上游归属声明
+CHANGELOG.md          版本记录
+```
+
+## ❓ FAQ
+
+**Q：这个版本会不会偷偷上传我的数据？**
+不会改变上游的数据流向：API Key 存在本地，请求直接发往你自己选的模型服务商；屏幕内容只在触发截图/语音时采集。
+
+**Q：能不能和官方英文版一起装？**
+可以。`identifier` 不同，配置目录独立；快捷方式与卸载项也分开。
+
+**Q：为什么用了 MinGW 而不是官方 NSIS 安装包？**
+本机没有管理员权限，无法安装 VS Build Tools；GNU 工具链全程免提权。代价是多了 3 个运行库 DLL，已随包分发。
+
+**Q：界面里还有英文？**
+技术日志正文、模型名、代码块刻意保留英文；若发现其他漏翻，欢迎提 [Issue](https://github.com/aliang621z/OpenCluely-CN/issues) 并附截图。
+
+## 📄 许可证
+
+沿用上游 **Apache License 2.0**，全文见 [LICENSE](LICENSE)。
+
+- 可自由使用、修改、再分发（含商用）
+- 再分发时请保留 `LICENSE`、`NOTICE`、`MODIFICATIONS.md`
 - 原项目版权归 TechyCSR 及其贡献者；中文版改动版权归 aliang621z
+- 本项目**不授予**上游名称与商标的任何权利
 
-## 免责声明
+## ⚠️ 免责声明
 
-本项目按 **AS IS** 提供，不附带任何担保。软件用于屏幕内容理解与辅助输入，**是否允许在特定场景（包括面试、考试、受监管的会议）使用，取决于你所在平台与雇主的规则**。使用者自行承担全部后果，作者不承担任何责任。
+软件按 **AS IS** 提供，不附带任何担保。它用于屏幕内容理解与辅助输入，**是否允许在面试、考试、受监管会议等场景使用，取决于你所在平台与雇主的规则**，使用者自行承担全部后果。
+
+<div align="center">
+<sub>Made with ❤️ for Chinese users · Powered by Tauri v2 + Rust + Svelte 5</sub>
+</div>

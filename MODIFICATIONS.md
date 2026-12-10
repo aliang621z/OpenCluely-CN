@@ -14,6 +14,7 @@
 | `MODIFICATIONS.md` | 本文件 |
 | `CHANGELOG.md` | 版本记录 |
 | `.gitattributes` | 行尾与二进制文件规范化 |
+| `docs/banner.svg` | README 头图（自绘，无第三方素材） |
 
 ## 修改文件
 
@@ -21,7 +22,7 @@
 | :-- | :-- |
 | `src/main.ts` | 在 `mount()` 前调用 `installZh()` |
 | `src/windows/SettingsDrawer.svelte` | 指南页 6 条 `<li>` 被 `<strong>/<em>/<kbd>` 切碎，无法整句替换，改为中文整句（第 1203–1208 行附近） |
-| `src-tauri/tauri.conf.json` | `productName` → `OpenCluely-CN`；`identifier` → `io.github.aliang621z.opencluelycn`；`publisher` → `aliang621z`；`copyright` 由错误的 `MIT License - TechyCSR` 更正为 `Apache License 2.0 - aliang621z (based on OpenCluely by TechyCSR)` |
+| `src-tauri/tauri.conf.json` | `productName` → `OpenCluely-CN`；`identifier` → `io.github.aliang621z.opencluelycn`；`publisher` → `aliang621z`；`copyright` 由错误的 `MIT License - TechyCSR` 更正为 `Apache License 2.0 - aliang621z (based on OpenCluely by TechyCSR)`；5 个窗口 `title` 中文化（`终端 / 答案 / 截图 / 设置 / 引导`） |
 | `src-tauri/src/lib.rs` | `GITHUB_REPO_API` / `GITHUB_RELEASES_API` / `repo_url` 改指本仓库；`User-Agent` 改为 `OpenCluely-CN-App`（第 134–157、195 行附近） |
 | `package.json` | `name` → `opencluely-cn`；补充 `description` / `license` / `author` / `repository` |
 | `README.md` | 整文件重写 |
