@@ -13,6 +13,7 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](LICENSE)
 
 [**⬇️ 下载**](https://github.com/aliang621z/OpenCluely-CN/releases/latest) ·
+[**⬆️ 原项目**](https://github.com/TechyCSR/OpenCluely) ·
 [**📖 改了什么**](MODIFICATIONS.md) ·
 [**🔨 从源码构建**](#从源码构建) ·
 [**🐛 问题反馈**](https://github.com/aliang621z/OpenCluely-CN/issues)
@@ -25,9 +26,10 @@
 
 一个常驻桌面的实时问答助手：把屏幕或麦克风里的内容交给大模型，几秒内给出答案；窗口对屏幕共享隐身，答案可以逐字键入目标输入框。
 
-原项目 [TechyCSR/OpenCluely](https://github.com/TechyCSR/OpenCluely)（Apache-2.0，1.2k+ star）**只提供英文界面**。本仓库在不改动核心逻辑的前提下，补齐了整条中文链路并做了细节优化，重新编译为 Windows 开箱可用的版本。
+原项目 [TechyCSR/OpenCluely](https://github.com/TechyCSR/OpenCluely)（作者 [@TechyCSR](https://github.com/TechyCSR)，Apache-2.0，1.2k+ star）**只提供英文界面**。本仓库在不改动核心逻辑的前提下，补齐了整条中文链路并做了细节优化，重新编译为 Windows 开箱可用的版本。
 
-> 与上游作者无隶属关系，未获其背书。名称中的 `OpenCluely` 仅用于说明来源。
+> 想用英文原版 / 追踪上游更新 → <https://github.com/TechyCSR/OpenCluely>
+> 本项目与上游作者无隶属关系，未获其背书。名称中的 `OpenCluely` 仅用于说明来源。
 
 ## ✨ 相比上游
 
@@ -62,7 +64,15 @@
 
 ## 📦 下载与安装
 
-前往 [**Releases**](https://github.com/aliang621z/OpenCluely-CN/releases/latest) 下载 `OpenCluely-CN_*_windows-x64.zip`：
+前往 [**Releases**](https://github.com/aliang621z/OpenCluely-CN/releases/latest) 下载，两种形式任选：
+
+### A. 安装包（推荐）
+
+`OpenCluely-CN_*_x64-setup.exe` —— MSVC 构建，安装到 `%LOCALAPPDATA%\OpenCluely-CN`，自动建快捷方式，无需额外 DLL，可从「设置 → 应用」卸载。
+
+### B. 免安装 zip
+
+`OpenCluely-CN_*_windows-x64.zip`，解压即用：
 
 ```
 OpenCluely-CN-2.0.3-cn.1/
@@ -80,7 +90,7 @@ OpenCluely-CN-2.0.3-cn.1/
 3. 按 `Ctrl+,` 打开设置 → **AI 模型** → 填入自己的 API 密钥（OpenAI / Claude / Gemini / DeepSeek / Groq / OpenRouter / 本地 Ollama）
 
 > 程序未签名，SmartScreen / 360 可能提示“未知发布者”，选择「仍要运行」。
-> 缺少任一 DLL 会报 `找不到 xxx.dll`，这是 MinGW 运行库，不是病毒。
+> 缺少任一 DLL 会报 `找不到 xxx.dll`，这是 MinGW 运行库，不是病毒；不想管 DLL 就用安装包。
 
 ## ⌨️ 常用快捷键
 
@@ -154,11 +164,22 @@ CHANGELOG.md          版本记录
 **Q：能不能和官方英文版一起装？**
 可以。`identifier` 不同，配置目录独立；快捷方式与卸载项也分开。
 
-**Q：为什么用了 MinGW 而不是官方 NSIS 安装包？**
-本机没有管理员权限，无法安装 VS Build Tools；GNU 工具链全程免提权。代价是多了 3 个运行库 DLL，已随包分发。
+**Q：为什么同时提供 zip 和安装包？**
+安装包是 MSVC 构建（与上游官方一致，无额外 DLL）；zip 是本机免管理员权限用 MinGW 构建的产物，方便不想安装的人。两者功能相同。
 
 **Q：界面里还有英文？**
 技术日志正文、模型名、代码块刻意保留英文；若发现其他漏翻，欢迎提 [Issue](https://github.com/aliang621z/OpenCluely-CN/issues) 并附截图。
+
+## 🙏 上游与致谢
+
+| | 地址 |
+| :-- | :-- |
+| 原项目（英文版） | <https://github.com/TechyCSR/OpenCluely> |
+| 原作者 | [@TechyCSR](https://github.com/TechyCSR) |
+| 上游问题反馈 | <https://github.com/TechyCSR/OpenCluely/issues> |
+| 本汉化版问题反馈 | <https://github.com/aliang621z/OpenCluely-CN/issues> |
+
+汉化与优化工作未改动上游的核心业务逻辑；所有功劳归于原作者及其贡献者，本仓库仅提供中文适配。
 
 ## 📄 许可证
 
