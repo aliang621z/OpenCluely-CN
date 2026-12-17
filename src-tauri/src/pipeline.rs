@@ -155,6 +155,30 @@ impl PipelineRuntime {
         }
     }
 
+    /// Preloads the local Whisper model and runs a silent warm-up pass in the background so the
+    /// first real utterance doesn't pay model-load + GPU pipeline compilation latency.
+    pub fn warmup_voice(&self, settings: &AppSettings) {
+        if !matches!(settings.stt_engine, SttEngineMode::LocalWhisper)
+            || !self.whisper.model_path(settings.whisper_model).is_file()
+        {
+            return;
+        }
+        let whisper = Arc::clone(&self.whisper);
+        let model_id = settings.whisper_model;
+        let language = settings.whisper_language.clone();
+        tauri::async_runtime::spawn(async move {
+            let started = std::time::Instant::now();
+            match tokio::task::spawn_blocking(move || whisper.warmup(model_id, &language)).await {
+                Ok(Ok(())) => tracing::info!(
+                    elapsed_ms = started.elapsed().as_millis() as u64,
+                    "whisper engine warmed up in background"
+                ),
+                Ok(Err(err)) => tracing::warn!(error = %err, "whisper background warmup failed"),
+                Err(err) => tracing::warn!(error = %err, "whisper background warmup join error"),
+            }
+        });
+    }
+
     pub fn set_history(&self, messages: Vec<ChatMessage>) {
         if let Ok(mut guard) = self.history.lock() {
             *guard = messages;

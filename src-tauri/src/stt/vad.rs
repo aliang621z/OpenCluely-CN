@@ -158,7 +158,7 @@ impl TurnDetector {
     pub fn new(sample_rate: u32, silence_hangover_ms: u32) -> Self {
         let rate = sample_rate.max(8000);
         let pre_roll_samples = ((rate as usize) * 250) / 1000;
-        let partial_interval_samples = ((rate as usize) * 900) / 1000;
+        let partial_interval_samples = ((rate as usize) * 450) / 1000;
         Self {
             sample_rate: rate,
             silence_hangover_ms: silence_hangover_ms.clamp(400, 5000),

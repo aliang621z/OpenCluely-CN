@@ -1,14 +1,33 @@
 use crate::config::settings::WhisperModelId;
 use crate::stt::vad::is_whisper_hallucination;
+use ferrous_opencc::{OpenCC, config::BuiltinConfig};
 use futures_util::StreamExt;
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncSeekExt, AsyncWriteExt};
+use tracing::info;
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
+
+/// Whisper occasionally drifts into Traditional Chinese for Mandarin audio. The UI and the rest
+/// of the app are Simplified Chinese, so normalise every transcript to Simplified Chinese using
+/// the OpenCC Traditional→Simplified dictionaries (Apache-2.0, pure Rust).
+fn normalize_transcript(text: &str) -> String {
+    static CONVERTER: OnceLock<Option<OpenCC>> = OnceLock::new();
+    let converter = CONVERTER.get_or_init(|| match OpenCC::from_config(BuiltinConfig::T2s) {
+        Ok(converter) => Some(converter),
+        Err(err) => {
+            tracing::warn!(error = %err, "failed to initialise OpenCC converter");
+            None
+        }
+    });
+    converter
+        .as_ref()
+        .map_or_else(|| text.to_string(), |converter| converter.convert(text))
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -160,6 +179,14 @@ impl WhisperEngine {
         }
     }
 
+    /// Loads the model and runs a short silent pass so the first real utterance does not pay
+    /// model-load and GPU-pipeline compilation latency.
+    pub fn warmup(&self, model_id: WhisperModelId, language: &str) -> Result<(), String> {
+        let silence = vec![0.0_f32; 16_000];
+        self.transcribe_pcm(model_id, language, &silence)
+            .map(|_| ())
+    }
+
     pub fn transcribe_pcm(
         &self,
         model_id: WhisperModelId,
@@ -169,6 +196,7 @@ impl WhisperEngine {
         if samples_16khz.is_empty() {
             return Ok(String::new());
         }
+        let started = Instant::now();
 
         let path = self.model_path(model_id);
         if !path.is_file() {
@@ -186,6 +214,7 @@ impl WhisperEngine {
 
         let needs_reload = guard.as_ref().is_none_or(|m| m.model_id != model_id);
         if needs_reload {
+            let load_started = Instant::now();
             let params = WhisperContextParameters::default();
             let ctx = WhisperContext::new_with_params(&path, params)
                 .map_err(|e| format!("failed loading whisper GGML model: {e}"))?;
@@ -194,6 +223,11 @@ impl WhisperEngine {
                 ctx,
                 last_used: Instant::now(),
             });
+            info!(
+                model = ?model_id,
+                load_ms = load_started.elapsed().as_millis() as u64,
+                "whisper model loaded"
+            );
         }
 
         let active = guard
@@ -220,11 +254,15 @@ impl WhisperEngine {
 
         let normalized_lang = language.trim().to_ascii_lowercase();
         if normalized_lang.is_empty() || normalized_lang == "auto" {
-            params.set_detect_language(true);
+            // NOTE: whisper.cpp's `detect_language` flag is detect-only mode (returns before
+            // transcribing). Leave it false and pass no language so whisper auto-detects and
+            // then transcribes with the detected language.
+            params.set_detect_language(false);
             params.set_language(None);
         } else {
             params.set_detect_language(false);
             params.set_language(Some(match normalized_lang.as_str() {
+                "zh" | "zh-cn" | "chinese" | "中文" => "zh",
                 "en" | "english" => "en",
                 "hi" | "hindi" => "hi",
                 "es" | "spanish" => "es",
@@ -234,9 +272,11 @@ impl WhisperEngine {
             }));
         }
 
+        let full_started = Instant::now();
         state
             .full(params, samples_16khz)
             .map_err(|e| format!("whisper transcription failed: {e}"))?;
+        let full_ms = full_started.elapsed().as_millis() as u64;
 
         let mut out = String::new();
         for seg in state.as_iter() {
@@ -251,10 +291,29 @@ impl WhisperEngine {
             }
         }
 
-        if is_whisper_hallucination(&out) {
-            return Ok(String::new());
-        }
-        Ok(out.trim().to_string())
+        // Only normalise Chinese output: other languages may legitimately contain kanji/hanzi
+        // that OpenCC's Traditional→Simplified tables would otherwise rewrite.
+        let detected_lang = state.full_lang_id_from_state();
+        let is_chinese = whisper_rs::get_lang_id("zh").is_some_and(|zh_id| zh_id == detected_lang);
+        let out = if is_chinese {
+            normalize_transcript(&out)
+        } else {
+            out
+        };
+        let text = if is_whisper_hallucination(&out) {
+            String::new()
+        } else {
+            out.trim().to_string()
+        };
+        info!(
+            audio_ms = (samples_16khz.len() as u64 * 1000) / 16_000,
+            loaded_now = needs_reload,
+            full_ms,
+            total_ms = started.elapsed().as_millis() as u64,
+            chars = text.chars().count(),
+            "whisper transcription finished"
+        );
+        Ok(text)
     }
 
     pub async fn download_model<F>(
@@ -500,5 +559,13 @@ mod tests {
         ctrl.cancel();
         assert!(ctrl.is_cancelled());
         assert!(!ctrl.is_paused());
+    }
+
+    #[test]
+    fn transcripts_are_normalised_to_simplified_chinese() {
+        assert_eq!(normalize_transcript("今天天氣怎麼樣"), "今天天气怎么样");
+        assert_eq!(normalize_transcript("這是語音識別結果"), "这是语音识别结果");
+        assert_eq!(normalize_transcript("這是一個測試"), "这是一个测试");
+        assert_eq!(normalize_transcript("Hello world"), "Hello world");
     }
 }

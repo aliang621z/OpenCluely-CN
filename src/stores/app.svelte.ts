@@ -38,7 +38,7 @@ export const defaultSettings: AppSettings = {
   sttEngine: 'local_whisper',
   whisperModel: 'small.q5_0',
   whisperLanguage: 'en',
-  vadSilenceMs: 1800,
+  vadSilenceMs: 800,
   ocrPreferTextFastPath: true,
   liveWatchEnabled: false,
   liveWatchIntervalMs: 2500,

@@ -11,6 +11,9 @@ that license is included in LICENSE. This derivative work is distributed
 under the same license.
 
 Significant changes made in this repository are listed in MODIFICATIONS.md.
+Local speech recognition enhancements (see docs/local-speech-optimization.md)
+use ferrous-opencc (https://github.com/apoint123/ferrous-opencc), licensed
+under the Apache License 2.0.
 This project is not affiliated with, endorsed by, or sponsored by the
 original author. The name "OpenCluely" is used only to describe the
 origin of the code (nominative use); no trademark rights are claimed.

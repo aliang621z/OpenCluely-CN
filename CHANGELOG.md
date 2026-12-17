@@ -1,5 +1,28 @@
 # 更新记录
 
+## v2.0.3-cn.2 — 2026-12-17
+
+本地语音识别专项优化，完整数据与构建细节见 [docs/local-speech-optimization.md](docs/local-speech-optimization.md)。
+
+**新增**
+- 可选 Vulkan GPU 后端（Cargo feature `vulkan`）：RTX 3060 Laptop 实测 2–10 秒中文语音 2.5–2.7 s → 0.24–0.36 s，约 7–11 倍
+- 启动时后台预热 Whisper（1 秒静音推理），首句不再承担 4.34 秒冷启动
+- 中文转写结果规范为简体：仅 Whisper 判定为中文时生效，使用 Apache-2.0 纯 Rust 的 ferrous-opencc + OpenCC T2S 词典
+- 开发用离线基准 `src-tauri/examples/stt_bench.rs`（2–10 秒切片、CPU/Vulkan 对比）
+- 转录日志：`load_ms / full_ms / total_ms / chars / loaded_now`
+- 工程实录 `docs/local-speech-optimization.md`
+
+**优化**
+- VAD 静音判停默认值 1800 → 800 ms；实时 partial 间隔 900 → 450 ms；设置滑块下限 700 → 400 ms
+
+**修复**
+- `whisperLanguage = auto` 时 whisper.cpp 的 `detect_language` 只检测语言导致不出文字
+- Whisper 中文结果随机夹带繁体
+
+**构建**
+- `vulkan` 设为可选 feature：GitHub Actions（无 Vulkan SDK）仍走 CPU 构建；本地 MinGW 修补 whisper-rs-sys 0.15 后可编 Vulkan
+- 发布包说明更新：NSIS 安装包是 MSVC/CPU；免安装 zip 是 MinGW + Vulkan
+
 ## v2.0.3-cn.1 — 2026-12-10
 
 首个中文版发布，基于上游 OpenCluely v2.0.3。

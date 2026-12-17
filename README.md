@@ -4,7 +4,7 @@
 
 # OpenCluely-CN
 
-**OpenCluely 的非官方简体中文版 —— 全界面汉化 + 体验优化**
+**OpenCluely 的非官方简体中文版 —— 全界面汉化 + 本地语音优化**
 
 [![Release](https://img.shields.io/github/v/release/aliang621z/OpenCluely-CN?style=flat-square&color=22c55e&label=release)](https://github.com/aliang621z/OpenCluely-CN/releases/latest)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?style=flat-square&logo=windows&logoColor=white)
@@ -42,6 +42,7 @@
 | 检查更新 | 指向上游仓库 | 指向本仓库，**不会被“更新”回英文版** |
 | 应用数据 | `dev.opencluely.app` | `io.github.aliang621z.opencluelycn`（**可与官方版共存**） |
 | 文档 | 英文 README | 中文 README + `MODIFICATIONS.md` + `NOTICE` |
+| 本地语音 | 停顿 1800 ms、字幕 900 ms 刷新、无预热 | **停顿 800 ms、450 ms 刷新、启动预热、可选 Vulkan（约 7–11 倍）** |
 
 ## 🌏 汉化覆盖
 
@@ -62,20 +63,32 @@
 - **干净卸载**：独立 `identifier`，控制面板可单独卸载，不影响官方版
 - **发布即用**：Release 包内已带 MinGW 运行库与 WebView2 加载器，解压双击即可
 
+## 🎙 本地语音识别优化
+
+不只是换语言：v2.0.3-cn.2 对本地 Whisper 链路做了实打实的延迟与体验优化。
+
+- **更早出字**：静音判停默认 `1800 → 800 ms`，实时 partial 刷新 `900 → 450 ms`，设置滑块下限降至 400 ms
+- **启动预热**：启动后后台用 1 秒静音预热，首句不再等首次加载 / GPU 管线初始化的 4.34 秒
+- **Vulkan GPU 加速**：可选 feature `vulkan`，本机 2–10 秒中文语音 `2.5–2.7 s → 0.24–0.36 s`
+- **统一简体中文**：Whisper 判定为中文时用 OpenCC 词典规范为简中，不再随机出繁体
+- **可量化**：日志带 `load_ms / full_ms / total_ms / chars`，自带 `examples/stt_bench.rs` 离线基准
+
+完整数据、构建细节与复现方法见 **[本地语音识别优化实录](docs/local-speech-optimization.md)**。
+
 ## 📦 下载与安装
 
 前往 [**Releases**](https://github.com/aliang621z/OpenCluely-CN/releases/latest) 下载，两种形式任选：
 
 ### A. 安装包（推荐）
 
-`OpenCluely-CN_*_x64-setup.exe` —— MSVC 构建，安装到 `%LOCALAPPDATA%\OpenCluely-CN`，自动建快捷方式，无需额外 DLL，可从「设置 → 应用」卸载。
+`OpenCluely-CN_*_x64-setup.exe` —— GitHub Actions 的 MSVC 构建（纯 CPU 本地语音），安装到 `%LOCALAPPDATA%\OpenCluely-CN`，自动建快捷方式，无需额外 DLL，可从「设置 → 应用」卸载。
 
 ### B. 免安装 zip
 
 `OpenCluely-CN_*_windows-x64.zip`，解压即用：
 
 ```
-OpenCluely-CN-2.0.3-cn.1/
+OpenCluely-CN-2.0.3-cn.2/
 ├── opencluely.exe          主程序
 ├── WebView2Loader.dll      WebView2 加载器
 ├── libstdc++-6.dll         MinGW 运行库
@@ -91,6 +104,10 @@ OpenCluely-CN-2.0.3-cn.1/
 
 > 程序未签名，SmartScreen / 360 可能提示“未知发布者”，选择「仍要运行」。
 > 缺少任一 DLL 会报 `找不到 xxx.dll`，这是 MinGW 运行库，不是病毒；不想管 DLL 就用安装包。
+
+> **两个包的区别**：安装包是 CI 的 MSVC + CPU 构建；zip 是本机 MinGW 构建，**内置 Vulkan 后端**，
+> 支持 Vulkan 的显卡（本机 RTX 3060 Laptop 实测）上本地语音推理约 7–11 倍。想在本地识别上更快，
+> 用 zip；只想要标准安装体验，用安装包。两者汉化完全一致。
 
 ## ⌨️ 常用快捷键
 
@@ -123,6 +140,9 @@ npx tauri build --bundles nsis
 
 需要 Rust stable、Visual Studio 2022 Build Tools（C++ 桌面开发）与 LLVM。
 
+想启用 Vulkan GPU 后端可另加 `--features tauri/custom-protocol,vulkan`、安装 Vulkan SDK 并做
+少量 whisper-rs-sys 本机构建修补，详见[本地语音识别优化实录](docs/local-speech-optimization.md)。
+
 ### 方式二：免管理员 GNU 工具链（本仓库实测）
 
 没有管理员权限时可用 rustup 用户级安装 + [winlibs](https://winlibs.com/) MinGW-w64，目标 `x86_64-pc-windows-gnu`：
@@ -144,6 +164,8 @@ GNU 目标另有三处上游兼容问题（详见 [MODIFICATIONS.md](MODIFICATIO
 2. 预生成 `bindings.rs` 含 glibc 尺寸断言，MinGW 下触发 `attempt to compute 12_usize - 16_usize`，需删除这些 `const _: () = {...}` 块
 3. MinGW 产出 `ggml.a` 无 `lib` 前缀，需补 `libggml*.a` 别名
 
+启用 `vulkan` 后还有额外的上游 shader/绑定生成问题，同样记录在[本地语音识别优化实录](docs/local-speech-optimization.md)。
+
 ## 🗂 项目结构
 
 ```
@@ -151,6 +173,8 @@ src/                  Svelte 5 前端（windows/ 各浮窗，lib/ 逻辑与汉�
 src-tauri/            Rust 后端（窗口、Whisper、截图、自动输入）
   src/platform/       Windows / macOS 平台层（隐身、置顶、点击穿透）
 docs/banner.svg       README 头图
+docs/local-speech-optimization.md  本地语音识别优化实录（参数、基准、构建细节）
+src-tauri/examples/stt_bench.rs    Whisper 离线基准（2–10 秒切片）
 MODIFICATIONS.md      逐文件改动清单（Apache-2.0 §4(b)）
 NOTICE                上游归属声明
 CHANGELOG.md          版本记录
@@ -165,7 +189,8 @@ CHANGELOG.md          版本记录
 可以。`identifier` 不同，配置目录独立；快捷方式与卸载项也分开。
 
 **Q：为什么同时提供 zip 和安装包？**
-安装包是 MSVC 构建（与上游官方一致，无额外 DLL）；zip 是本机免管理员权限用 MinGW 构建的产物，方便不想安装的人。两者功能相同。
+安装包是 MSVC 构建（与上游官方一致，无额外 DLL、本地语音走 CPU）；zip 是本机免管理员权限用 MinGW 构建的产物，
+额外带 Vulkan GPU 后端（本地识别约 7–11 倍），方便不想安装、又想在本地语音上更快的人。汉化与其余功能相同。
 
 **Q：界面里还有英文？**
 技术日志正文、模型名、代码块刻意保留英文；若发现其他漏翻，欢迎提 [Issue](https://github.com/aliang621z/OpenCluely-CN/issues) 并附截图。
@@ -179,7 +204,8 @@ CHANGELOG.md          版本记录
 | 上游问题反馈 | <https://github.com/TechyCSR/OpenCluely/issues> |
 | 本汉化版问题反馈 | <https://github.com/aliang621z/OpenCluely-CN/issues> |
 
-汉化与优化工作未改动上游的核心业务逻辑；所有功劳归于原作者及其贡献者，本仓库仅提供中文适配。
+界面汉化未改动上游业务逻辑；本地语音部分是本仓库在 MIT/Apache-2.0 生态内的独立优化。上游的核心能力与
+所有功劳归于原作者及其贡献者，本仓库提供中文适配与体验优化。
 
 ## 📄 许可证
 

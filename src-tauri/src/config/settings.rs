@@ -91,7 +91,7 @@ impl Default for AppSettings {
             stt_engine: SttEngineMode::LocalWhisper,
             whisper_model: WhisperModelId::SmallQ5,
             whisper_language: "en".to_string(),
-            vad_silence_ms: 1800,
+            vad_silence_ms: 800,
             ocr_prefer_text_fast_path: true,
             live_watch_enabled: false,
             live_watch_interval_ms: 2500,

@@ -1617,6 +1617,11 @@ pub fn run() {
                 #[cfg(target_os = "windows")]
                 typer: WindowsKeyTyper::default(),
             });
+            {
+                let state = app.state::<AppState>();
+                let warm_settings = state.settings.lock().map(|s| s.clone()).unwrap_or_default();
+                state.pipeline.warmup_voice(&warm_settings);
+            }
             register_global_shortcuts(app.handle());
             let startup_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {

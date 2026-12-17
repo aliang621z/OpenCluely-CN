@@ -549,7 +549,7 @@
               </div>
               <input
                 type="range"
-                min="700"
+                min="400"
                 max="3200"
                 step="100"
                 value={draft.vadSilenceMs}
