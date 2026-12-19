@@ -180,6 +180,10 @@ impl TurnDetector {
         self.silence_hangover_ms = hangover_ms.clamp(400, 5000);
     }
 
+    pub fn is_active(&self) -> bool {
+        self.active
+    }
+
     /// Feeds one PCM frame (`~32ms` recommended) and returns a live partial or finalized turn.
     pub fn push_frame(
         &mut self,

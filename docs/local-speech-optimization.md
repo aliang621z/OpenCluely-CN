@@ -1,6 +1,8 @@
 # 本地语音识别优化实录
 
 > 对应版本：v2.0.3-cn.2（2026-12-17）· 本仓库自有改动，上游 OpenCluely v2.0.3 没有这部分。
+> v2.0.3-cn.3 起另增了流式的 X-ASR 引擎（见 [x-asr-streaming.md](x-asr-streaming.md)），
+> 本文记录的 Whisper 优化仍在「本地 Whisper」引擎下保留。
 
 OpenCluely 的实时语音链路是：采集（麦克风 / 系统回环）→ 16 kHz 单声道 → Silero VAD 切句 →
 whisper.cpp 本地转写 → 实时字幕 → 大模型回答。上游的默认值偏保守，直接用在中文长句上会有三个体感问题：

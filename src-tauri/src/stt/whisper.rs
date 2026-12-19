@@ -15,7 +15,7 @@ use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextPar
 /// Whisper occasionally drifts into Traditional Chinese for Mandarin audio. The UI and the rest
 /// of the app are Simplified Chinese, so normalise every transcript to Simplified Chinese using
 /// the OpenCC Traditional→Simplified dictionaries (Apache-2.0, pure Rust).
-fn normalize_transcript(text: &str) -> String {
+pub(crate) fn normalize_transcript(text: &str) -> String {
     static CONVERTER: OnceLock<Option<OpenCC>> = OnceLock::new();
     let converter = CONVERTER.get_or_init(|| match OpenCC::from_config(BuiltinConfig::T2s) {
         Ok(converter) => Some(converter),

@@ -40,6 +40,8 @@
     StealthStatus,
     WhisperModelId,
     WhisperModelSpec,
+    XAsrDownloadProgress,
+    XAsrStatus,
   } from '../lib/types';
 
   interface Props {
@@ -53,10 +55,13 @@
     logs?: LogEntry[];
     fileDragActive?: boolean;
     dropFeedback?: string | null;
+    xasrStatus?: XAsrStatus | null;
+    xasrDownloadProgress?: XAsrDownloadProgress | null;
     onSave: (next: AppSettings) => void;
     onSaveKey: (provider: string, key: string) => void;
     onVerifyKey?: (provider: LlmProviderId, key?: string, baseUrl?: string) => Promise<string>;
     onDownloadWhisper: (modelId: WhisperModelId) => void;
+    onDownloadXasr?: () => void;
     onPauseDownload?: () => void;
     onResumeDownload?: () => void;
     onCancelDownload?: () => void;
@@ -82,10 +87,13 @@
     logs = [],
     fileDragActive = false,
     dropFeedback = null,
+    xasrStatus = null,
+    xasrDownloadProgress = null,
     onSave,
     onSaveKey,
     onVerifyKey,
     onDownloadWhisper,
+    onDownloadXasr,
     onPauseDownload,
     onResumeDownload,
     onCancelDownload,
@@ -483,6 +491,7 @@
                 align="right"
                 value={draft.sttEngine}
                 options={[
+                  { id: 'x_asr_streaming', label: 'X-ASR Streaming (Fast Chinese + English)' },
                   { id: 'local_whisper', label: 'Offline Voice (No API Key)' },
                   { id: 'groq_whisper', label: 'Groq Cloud Voice' },
                   { id: 'deepgram', label: 'Deepgram Nova-3' },
@@ -501,6 +510,57 @@
               </p>
             {/if}
           </div>
+
+          {#if draft.sttEngine === 'x_asr_streaming'}
+            <div class="rounded-lg border border-emerald-400/20 bg-emerald-500/[0.06] px-3 py-2 space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <div class="text-[11px] font-medium text-slate-100">
+                    {xasrStatus?.name ?? 'X-ASR 480 ms Streaming (Chinese + English)'}
+                  </div>
+                  <div class="text-[10px] text-slate-400">
+                    ~{xasrStatus?.approxMb ?? 170} MB · streaming · on-device CPU · 中英双语
+                  </div>
+                </div>
+                {#if xasrStatus?.installed}
+                  <span class="text-[10px] font-mono text-emerald-300">Ready</span>
+                {:else}
+                  <button
+                    type="button"
+                    disabled={Boolean(xasrDownloadProgress && !xasrDownloadProgress.done)}
+                    onclick={() => onDownloadXasr?.()}
+                    class="inline-flex items-center gap-1 rounded bg-cyan-500/20 hover:bg-cyan-500/35 disabled:opacity-45 px-2 py-1 text-[10px] font-medium text-cyan-200 cursor-pointer"
+                  >
+                    <Download class="w-3 h-3" />
+                    Download
+                  </button>
+                {/if}
+              </div>
+              {#if xasrDownloadProgress && (!xasrDownloadProgress.done || xasrDownloadProgress.status === 'error' || xasrDownloadProgress.status === 'cancelled')}
+                <div class="text-[10px] font-mono">
+                  {#if xasrDownloadProgress.status === 'error'}
+                    <span class="text-rose-300">Download failed: {xasrDownloadProgress.error ?? 'Unknown error'}</span>
+                  {:else if xasrDownloadProgress.status === 'cancelled'}
+                    <span class="text-amber-300">Cancelled</span>
+                  {:else if xasrDownloadProgress.status === 'extracting'}
+                    <span class="text-cyan-300">Extracting model files...</span>
+                  {:else}
+                    <span class="text-cyan-300">
+                      Downloading... {xasrDownloadProgress.percent}%
+                      {#if xasrDownloadProgress.totalBytes}
+                        ({(xasrDownloadProgress.downloadedBytes / 1048576).toFixed(1)} / {(xasrDownloadProgress.totalBytes / 1048576).toFixed(1)} MB)
+                      {/if}
+                    </span>
+                  {/if}
+                </div>
+                {#if !xasrDownloadProgress.done}
+                  <div class="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                    <div class="h-full bg-cyan-400 transition-all" style="width: {xasrDownloadProgress.percent}%"></div>
+                  </div>
+                {/if}
+              {/if}
+            </div>
+          {/if}
 
           <div class="space-y-1.5">
             <div class="flex items-center justify-between">

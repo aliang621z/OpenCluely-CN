@@ -19,6 +19,8 @@ import type {
   TyperStatusPayload,
   WhisperModelId,
   WhisperModelSpec,
+  XAsrDownloadProgress,
+  XAsrStatus,
 } from '../lib/types';
 
 export interface AppBootstrapPayload {
@@ -205,6 +207,16 @@ export function createHudClient() {
     async cancelWhisperDownload(): Promise<void> {
       return invoke('cancel_whisper_download');
     },
+    async getXasrStatus(): Promise<XAsrStatus> {
+      return invoke<XAsrStatus>('get_xasr_status');
+    },
+    async downloadXasrModel(
+      onProgressCb: (prog: XAsrDownloadProgress) => void
+    ): Promise<string> {
+      const onProgress = new Channel<XAsrDownloadProgress>();
+      onProgress.onmessage = (msg) => onProgressCb(msg);
+      return invoke<string>('download_xasr_model', { onProgress });
+    },
     async verifyProviderKey(
       provider: LlmProviderId,
       apiKey?: string,
@@ -299,6 +311,9 @@ export function createHudClient() {
     },
     onWhisperModelsUpdated(cb: (models: WhisperModelSpec[]) => void) {
       return listen<WhisperModelSpec[]>('hud:whisper-models-updated', (e) => cb(e.payload));
+    },
+    onXasrStatusUpdated(cb: (status: XAsrStatus) => void) {
+      return listen<XAsrStatus>('hud:xasr-status-updated', (e) => cb(e.payload));
     },
     onFeatureError(cb: (message: string) => void) {
       return listen<string>('hud:feature-error', (e) => cb(e.payload));

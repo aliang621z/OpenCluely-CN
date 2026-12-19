@@ -26,6 +26,7 @@ use stt::vad::SILERO_VAD_MODEL_URL;
 use stt::whisper::{
     DownloadControl, ModelDownloadProgress, WhisperModelSpec, download_file_atomic,
 };
+use stt::xasr::{XAsrDownloadProgress, XAsrStatus};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
@@ -258,14 +259,15 @@ fn update_settings(
     next: AppSettings,
 ) -> Result<StealthStatus, String> {
     save_settings(&app, &next)?;
-    let prev_stealth = {
+    let (prev_stealth, prev_engine) = {
         let mut guard = state
             .settings
             .lock()
             .map_err(|_| "settings lock poisoned".to_string())?;
         let old = guard.stealth.clone();
+        let old_engine = guard.stt_engine;
         *guard = next.clone();
-        old
+        (old, old_engine)
     };
     let stealth = if stealth_hw_changed(&prev_stealth, &next.stealth) {
         state
@@ -279,6 +281,9 @@ fn update_settings(
         status
     };
     let _ = app.emit("hud:settings-updated", &next);
+    if prev_engine != next.stt_engine {
+        state.pipeline.warmup_voice(&next);
+    }
     Ok(stealth)
 }
 
@@ -1110,6 +1115,43 @@ fn cancel_whisper_download(state: State<AppState>) {
 }
 
 #[tauri::command]
+fn get_xasr_status(state: State<AppState>) -> XAsrStatus {
+    state.pipeline.xasr.status()
+}
+
+#[tauri::command]
+async fn download_xasr_model(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    on_progress: Channel<XAsrDownloadProgress>,
+) -> Result<String, String> {
+    if state
+        .active_download
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return Err("Another speech model download is already in progress.".to_string());
+    }
+    let _download_guard = ActiveFlagGuard(&state.active_download);
+
+    info!("starting X-ASR streaming model download");
+    let path = state
+        .pipeline
+        .xasr
+        .download_model(
+            &state.pipeline.download_client,
+            &state.download_control,
+            |prog| {
+                let _ = on_progress.send(prog);
+            },
+        )
+        .await?;
+    info!(path = %path.display(), "X-ASR streaming model download complete");
+    let _ = app.emit("hud:xasr-status-updated", state.pipeline.xasr.status());
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
 async fn verify_provider_key(
     state: State<'_, AppState>,
     provider: LlmProviderId,
@@ -1688,6 +1730,8 @@ pub fn run() {
             pause_whisper_download,
             resume_whisper_download,
             cancel_whisper_download,
+            get_xasr_status,
+            download_xasr_model,
             verify_provider_key,
             get_app_logs,
             clear_app_logs,

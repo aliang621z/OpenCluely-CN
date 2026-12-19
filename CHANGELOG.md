@@ -1,5 +1,24 @@
 # 更新记录
 
+## v2.0.3-cn.3 — 2026-12-19
+
+本地语音新增 **X-ASR 480 ms 流式中英双语引擎**：说话过程中持续出字幕，不再等静音判停后整段重算 Whisper。数据与原理见 [docs/x-asr-streaming.md](docs/x-asr-streaming.md)。
+
+**新增**
+- 新增 `x_asr_streaming` 语音引擎（X-ASR 480 ms Zipformer transducer，sherpa-onnx 2.0.4 + ONNX Runtime，CPU 2 线程，中英混说带标点）；设置 → 音频与 Whisper 可切换并一键下载模型（约 162 MB，断点续传 + 自动解压）
+- 新流式链路 `start_xasr_listening()`：32 ms 帧同时喂 VAD 与 OnlineStream，解码出文字就发 partial；VAD 判停后补 0.5 s 静音冲刷尾部再发最终字幕（`turn-<n>`）；仍遵循「停顿等待时间」设置
+- X-ASR 后台预热；`get_xasr_status` / `download_xasr_model` 命令与状态、下载进度 UI；未下载时给出可操作的就绪检查
+- 文本归一化：合并 X-ASR 拆开的单字母缩写（`G R P C` → `GRPC`）、清掉 CJK 间多余空格、统一简体
+- 对比基准与工程说明 `docs/x-asr-streaming.md`；X-ASR 归一化单元测试
+
+**优化**
+- `warmup_voice()` 同时支持 LocalWhisper 与 X-ASR
+- 24 条中英混合 TTS 测试：Whisper small q5_1（Vulkan）中英混合 CER 5.98% → X-ASR 480 ms 1.91%，整句完全一致 1/10 → 8/10；X-ASR 首次 partial 音频时间中位 0.64 s，解码 RTF 0.155
+
+**构建**
+- 增加依赖 `sherpa-onnx 2.0.4`（Apache-2.0；ONNX Runtime MIT）；新增可选 Cargo feature `sherpa-shared = ["sherpa-onnx/shared"]`，本机 MinGW 发布 zip 带四个 ONNX/Runtime DLL，CI 的 MSVC 安装包走默认静态库
+- 默认引擎仍为 `local_whisper`，Whisper + Vulkan 路线完全保留；用户可在设置里切换
+
 ## v2.0.3-cn.2 — 2026-12-17
 
 本地语音识别专项优化，完整数据与构建细节见 [docs/local-speech-optimization.md](docs/local-speech-optimization.md)。

@@ -28,6 +28,7 @@ pub enum LlmProviderId {
 #[serde(rename_all = "snake_case")]
 pub enum SttEngineMode {
     LocalWhisper,
+    XAsrStreaming,
     GroqWhisper,
     Deepgram,
     AzureRest,

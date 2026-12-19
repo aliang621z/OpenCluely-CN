@@ -4,7 +4,7 @@
 
 # OpenCluely-CN
 
-**OpenCluely 的非官方简体中文版 —— 全界面汉化 + 本地语音优化**
+**OpenCluely 的非官方简体中文版 —— 全界面汉化 + 本地双语流式语音**
 
 [![Release](https://img.shields.io/github/v/release/aliang621z/OpenCluely-CN?style=flat-square&color=22c55e&label=release)](https://github.com/aliang621z/OpenCluely-CN/releases/latest)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?style=flat-square&logo=windows&logoColor=white)
@@ -42,7 +42,7 @@
 | 检查更新 | 指向上游仓库 | 指向本仓库，**不会被“更新”回英文版** |
 | 应用数据 | `dev.opencluely.app` | `io.github.aliang621z.opencluelycn`（**可与官方版共存**） |
 | 文档 | 英文 README | 中文 README + `MODIFICATIONS.md` + `NOTICE` |
-| 本地语音 | 停顿 1800 ms、字幕 900 ms 刷新、无预热 | **停顿 800 ms、450 ms 刷新、启动预热、可选 Vulkan（约 7–11 倍）** |
+| 本地语音 | 仅 Whisper、停顿 1800 ms、字幕 900 ms 刷新、无预热 | **新增 X-ASR 480 ms 流式中英双语（边说边出字幕）；Whisper 停顿时长/刷新/预热/可选 Vulkan 全保留** |
 
 ## 🌏 汉化覆盖
 
@@ -63,9 +63,23 @@
 - **干净卸载**：独立 `identifier`，控制面板可单独卸载，不影响官方版
 - **发布即用**：Release 包内已带 MinGW 运行库与 WebView2 加载器，解压双击即可
 
-## 🎙 本地语音识别优化
+## 🎙 本地语音识别
 
-不只是换语言：v2.0.3-cn.2 对本地 Whisper 链路做了实打实的延迟与体验优化。
+### X-ASR 流式中英双语识别（v2.0.3-cn.3 新增）
+
+对面试场景重新选型后新增 **X-ASR 480 ms 流式引擎**（sherpa-onnx 2.0.4 + ONNX Runtime，CPU 2 线程）：
+
+- **边说边出字**：音频按 32 ms 帧送入 `OnlineStream`，约每 480 ms 就有新 partial，不再等静音判停后整段重算 Whisper
+- **中英混说 + 标点**：24 条自建中英混合 TTS 基准里，混合句字符错误率 **Whisper 5.98% → X-ASR 1.91%**，整句完全一致 1/10 → 8/10
+- **够快**：首次出字音频时间中位 **0.64 s**，解码 RTF **0.155**（约 6.4 倍实时）；仍用 Silero VAD 与「停顿等待时间」判停（默认 800 ms）
+- **设置即用**：设置 → 音频与 Whisper → 语音识别引擎 → 「X-ASR 流式识别（中英双语 · 极速）」，按提示下载约 **162 MB** 模型（断点续传、自动解压）
+- 模型 `X-ASR 480ms Zipformer transducer int8`（Apache-2.0），归一化合并 `G R P C → GRPC` 等拆开的缩写并统一简体
+
+完整数据、链路、构建方式与限制见 **[X-ASR 流式双语语音识别实录](docs/x-asr-streaming.md)**。
+
+### Whisper 本地优化（v2.0.3-cn.2）
+
+不是只换语言：v2.0.3-cn.2 对本地 Whisper 链路做了实打实的延迟与体验优化（v2.0.3-cn.3 全部保留）。
 
 - **更早出字**：静音判停默认 `1800 → 800 ms`，实时 partial 刷新 `900 → 450 ms`，设置滑块下限降至 400 ms
 - **启动预热**：启动后后台用 1 秒静音预热，首句不再等首次加载 / GPU 管线初始化的 4.34 秒
@@ -73,7 +87,8 @@
 - **统一简体中文**：Whisper 判定为中文时用 OpenCC 词典规范为简中，不再随机出繁体
 - **可量化**：日志带 `load_ms / full_ms / total_ms / chars`，自带 `examples/stt_bench.rs` 离线基准
 
-完整数据、构建细节与复现方法见 **[本地语音识别优化实录](docs/local-speech-optimization.md)**。
+完整数据、构建细节与复现方法见 **[本地语音识别优化实录](docs/local-speech-optimization.md)**。默认引擎仍是
+本地 Whisper，避免未下载模型时开箱不可用；要体验流式识别请在设置里切换。
 
 ## 📦 下载与安装
 
@@ -88,26 +103,33 @@
 `OpenCluely-CN_*_windows-x64.zip`，解压即用：
 
 ```
-OpenCluely-CN-2.0.3-cn.2/
-├── opencluely.exe          主程序
-├── WebView2Loader.dll      WebView2 加载器
-├── libstdc++-6.dll         MinGW 运行库
-├── libwinpthread-1.dll     MinGW 运行库
-├── libgcc_s_seh-1.dll      MinGW 运行库
+OpenCluely-CN-2.0.3-cn.3/
+├── opencluely.exe                   主程序
+├── WebView2Loader.dll               WebView2 加载器
+├── libstdc++-6.dll                  MinGW 运行库
+├── libwinpthread-1.dll              MinGW 运行库
+├── libgcc_s_seh-1.dll               MinGW 运行库
+├── onnxruntime.dll                  X-ASR 推理运行时
+├── onnxruntime_providers_shared.dll X-ASR 推理运行时
+├── sherpa-onnx-c-api.dll            sherpa-onnx 运行时
+├── sherpa-onnx-cxx-api.dll          sherpa-onnx 运行时
 ├── README.md / README-zh.txt
+├── docs/x-asr-streaming.md / docs/local-speech-optimization.md
+├── CHANGELOG.md
 └── LICENSE / NOTICE / MODIFICATIONS.md
 ```
 
-1. 解压到任意目录（路径建议不含中文），**保持 5 个文件同目录**
+1. 解压到任意目录（路径建议不含中文），**exe 与同目录的运行时 DLL 必须放在一起**
 2. 双击 `opencluely.exe`，首次进入中文引导页
 3. 按 `Ctrl+,` 打开设置 → **AI 模型** → 填入自己的 API 密钥（OpenAI / Claude / Gemini / DeepSeek / Groq / OpenRouter / 本地 Ollama）
+4. 设置 → **音频与 Whisper** → 语音识别引擎选 **X-ASR 流式识别（中英双语 · 极速）**，下载约 162 MB 模型；也可以继续用本地 Whisper 或云端引擎
 
 > 程序未签名，SmartScreen / 360 可能提示“未知发布者”，选择「仍要运行」。
 > 缺少任一 DLL 会报 `找不到 xxx.dll`，这是 MinGW 运行库，不是病毒；不想管 DLL 就用安装包。
 
-> **两个包的区别**：安装包是 CI 的 MSVC + CPU 构建；zip 是本机 MinGW 构建，**内置 Vulkan 后端**，
-> 支持 Vulkan 的显卡（本机 RTX 3060 Laptop 实测）上本地语音推理约 7–11 倍。想在本地识别上更快，
-> 用 zip；只想要标准安装体验，用安装包。两者汉化完全一致。
+> **两个包的区别**：安装包是 CI 的 MSVC 构建（纯 CPU，无 Vulkan）；zip 是本机 MinGW 构建，**内置 Vulkan 后端**，
+> 支持 Vulkan 的显卡（本机 RTX 3060 Laptop 实测）上 Whisper 推理约 7–11 倍。两个包都包含 X-ASR 流式引擎
+> （CPU 2 线程）与相同汉化；只想要标准安装体验用安装包，想在本地 Whisper 上也更快用 zip。
 
 ## ⌨️ 常用快捷键
 
@@ -142,6 +164,8 @@ npx tauri build --bundles nsis
 
 想启用 Vulkan GPU 后端可另加 `--features tauri/custom-protocol,vulkan`、安装 Vulkan SDK 并做
 少量 whisper-rs-sys 本机构建修补，详见[本地语音识别优化实录](docs/local-speech-optimization.md)。
+X-ASR 依赖的 sherpa-onnx 在不带额外 feature 时由 crate `build.rs` 自动下载 MSVC 静态库；
+想强制走动态库或自定义库目录见 [X-ASR 文档](docs/x-asr-streaming.md)。
 
 ### 方式二：免管理员 GNU 工具链（本仓库实测）
 
@@ -150,13 +174,16 @@ npx tauri build --bundles nsis
 ```powershell
 npm install
 npm run build
-cargo build --release --features tauri/custom-protocol
+cargo build --release --features tauri/custom-protocol,sherpa-shared
 ```
 
 两条命令的坑：
 
 - 必须带 `--features tauri/custom-protocol`，否则程序去连 `localhost:1420`，表现为白屏 + `ERR_CONNECTION_REFUSED`
 - 必须先把 `npm run build` 产出的 `dist/` 编进去，前端是**编译期嵌入**的
+- 本机 MinGW 下 X-ASR 需要加 `sherpa-shared`（或自行处理 sherpa-onnx 默认静态库），并设置
+  `SHERPA_ONNX_LIB_DIR` 指向官方 Windows shared 包的 `lib` 目录（见 [X-ASR 文档](docs/x-asr-streaming.md)）；
+  zip 包实际构建命令还带 `vulkan`：`--features tauri/custom-protocol,vulkan,sherpa-shared`
 
 GNU 目标另有三处上游兼容问题（详见 [MODIFICATIONS.md](MODIFICATIONS.md)）：
 
@@ -174,7 +201,9 @@ src-tauri/            Rust 后端（窗口、Whisper、截图、自动输入）
   src/platform/       Windows / macOS 平台层（隐身、置顶、点击穿透）
 docs/banner.svg       README 头图
 docs/local-speech-optimization.md  本地语音识别优化实录（参数、基准、构建细节）
+docs/x-asr-streaming.md            X-ASR 流式中英双语引擎实录（模型、链路、基准）
 src-tauri/examples/stt_bench.rs    Whisper 离线基准（2–10 秒切片）
+src-tauri/src/stt/xasr.rs          X-ASR 流式引擎（sherpa-onnx）
 MODIFICATIONS.md      逐文件改动清单（Apache-2.0 §4(b)）
 NOTICE                上游归属声明
 CHANGELOG.md          版本记录
@@ -189,8 +218,13 @@ CHANGELOG.md          版本记录
 可以。`identifier` 不同，配置目录独立；快捷方式与卸载项也分开。
 
 **Q：为什么同时提供 zip 和安装包？**
-安装包是 MSVC 构建（与上游官方一致，无额外 DLL、本地语音走 CPU）；zip 是本机免管理员权限用 MinGW 构建的产物，
-额外带 Vulkan GPU 后端（本地识别约 7–11 倍），方便不想安装、又想在本地语音上更快的人。汉化与其余功能相同。
+安装包是 MSVC 构建（与上游官方一致、本地 Whisper 走 CPU）；zip 是本机免管理员权限用 MinGW 构建的产物，
+额外带 Vulkan GPU 后端（Whisper 推理约 7–11 倍）。两个包都内置 X-ASR 流式中英双语引擎（CPU），汉化与其余功能相同。
+
+**Q：哪个本地语音引擎更好？**
+要边听边出字幕、中英混说更准，选 v2.0.3-cn.3 的 **X-ASR 480 ms 流式识别**（需下载约 162 MB 模型，CPU 2 线程）；
+要纯离线 Whisper + Vulkan 的成熟路线，保留「本地 Whisper」即可。两者可在设置里随时切换，详见
+[X-ASR 流式双语语音识别实录](docs/x-asr-streaming.md)。
 
 **Q：界面里还有英文？**
 技术日志正文、模型名、代码块刻意保留英文；若发现其他漏翻，欢迎提 [Issue](https://github.com/aliang621z/OpenCluely-CN/issues) 并附截图。
@@ -203,6 +237,8 @@ CHANGELOG.md          版本记录
 | 原作者 | [@TechyCSR](https://github.com/TechyCSR) |
 | 上游问题反馈 | <https://github.com/TechyCSR/OpenCluely/issues> |
 | 本汉化版问题反馈 | <https://github.com/aliang621z/OpenCluely-CN/issues> |
+| X-ASR 模型（Apache-2.0） | <https://github.com/Gilgamesh-J/X-ASR> |
+| sherpa-onnx / ONNX Runtime | <https://github.com/k2-fsa/sherpa-onnx> / <https://github.com/microsoft/onnxruntime> |
 
 界面汉化未改动上游业务逻辑；本地语音部分是本仓库在 MIT/Apache-2.0 生态内的独立优化。上游的核心能力与
 所有功劳归于原作者及其贡献者，本仓库提供中文适配与体验优化。
@@ -214,6 +250,7 @@ CHANGELOG.md          版本记录
 - 可自由使用、修改、再分发（含商用）
 - 再分发时请保留 `LICENSE`、`NOTICE`、`MODIFICATIONS.md`
 - 原项目版权归 TechyCSR 及其贡献者；中文版改动版权归 aliang621z
+- X-ASR 模型与 sherpa-onnx 为 Apache-2.0；ONNX Runtime 为 MIT，详见 `NOTICE`
 - 本项目**不授予**上游名称与商标的任何权利
 
 ## ⚠️ 免责声明

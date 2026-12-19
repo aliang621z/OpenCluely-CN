@@ -12,7 +12,9 @@
 | `src/lib/zh-localize.ts` | 运行时 DOM 汉化层：TreeWalker 遍历文本节点与 `placeholder/title/aria-label/alt`，MutationObserver 增量翻译 |
 | `docs/banner.svg` | README 头图（自绘，无第三方素材） |
 | `docs/local-speech-optimization.md` | 本地语音优化实录：参数、基准数据、Vulkan 构建细节、已知边界 |
+| `docs/x-asr-streaming.md` | X-ASR 流式双语引擎实录：模型来源、流式链路、24 条 TTS 对比基准与构建边界 |
 | `src-tauri/examples/stt_bench.rs` | 开发用 Whisper 离线基准：读 16 kHz 单声道 WAV，测模型加载与 2/4/6/8/10 秒片段推理耗时 |
+| `src-tauri/src/stt/xasr.rs` | `XAsrEngine`：加载 X-ASR 480 ms 模型（sherpa-onnx 2.0.4）、预热、断点续传下载/解压、文本归一化 |
 | `NOTICE` | 上游归属声明（Apache-2.0 §4(d)） |
 | `MODIFICATIONS.md` | 本文件 |
 | `CHANGELOG.md` | 版本记录 |
@@ -44,11 +46,34 @@
 | `src-tauri/src/lib.rs` | `setup` 里 `AppState` 就绪后调用 `warmup_voice(&warm_settings)` |
 | `CHANGELOG.md` / `MODIFICATIONS.md` | 记录 v2.0.3-cn.2 改动 |
 
+## v2.0.3-cn.3：X-ASR 流式双语引擎
+
+| 文件 | 改动 |
+| :-- | :-- |
+| `src-tauri/Cargo.toml` | 新增依赖 `sherpa-onnx = { version = "=2.0.4", default-features = false }`（Apache-2.0，ONNX Runtime MIT）；新增可选 feature `sherpa-shared = ["sherpa-onnx/shared"]`（本机 MinGW 共享库；CI 不带时走默认 static） |
+| `src-tauri/Cargo.lock` | 上述依赖（sherpa-onnx / sherpa-onnx-sys 2.0.4 及传递依赖） |
+| `src-tauri/src/stt/xasr.rs` | 新增：`XAsrEngine` / `XAsrStatus` / `XAsrDownloadProgress`；常量 `XASR_MODEL_DIR`、`XASR_MODEL_URL`、`XASR_NUM_THREADS = 2`；`recognizer()` 懒加载 `OnlineRecognizer`（CPU、greedy、关掉模型内置 endpoint）；`warmup()`；`download_model()`；`normalize_xasr_text()`（合并单字母缩写、清 CJK 空格、转简体）与 4 个单测 |
+| `src-tauri/src/stt/mod.rs` | `pub mod xasr;` |
+| `src-tauri/src/stt/whisper.rs` | `normalize_transcript` 改为 `pub(crate)` 供 X-ASR 复用 |
+| `src-tauri/src/stt/cloud_stt.rs` | `SttEngineMode::XAsrStreaming` 不进入云端转写分支 |
+| `src-tauri/src/stt/vad.rs` | 新增 `TurnDetector::is_active()`（帧级流式 partial 发送用） |
+| `src-tauri/src/config/settings.rs` | `SttEngineMode` 新增 `XAsrStreaming`（serde `x_asr_streaming`）；默认引擎不变（`LocalWhisper`） |
+| `src-tauri/src/pipeline.rs` | 新增 `xasr: Arc<XAsrEngine>` 字段、`start_xasr_listening()`（每帧喂 VAD + OnlineStream、解码出字就发 partial、判停后 `xasr_flush_stream()` 补 0.5 s 静音 + `input_finished()`、发 final）、`xasr_current_text()` / `xasr_flush_stream()`；`warmup_voice()`、`start_listening()` 预检、`transcribe_turn()` 分派适配新引擎 |
+| `src-tauri/src/lib.rs` | 引入 X-ASR 状态/进度类型；新增并注册 `get_xasr_status`、`download_xasr_model`；设置切换重预热逻辑覆盖新引擎 |
+| `src/lib/types.ts` | `SttEngineMode` 联合类型加 `x_asr_streaming`；新增 `XAsrStatus`、`XAsrDownloadProgress` |
+| `src/lib/readiness.ts` | `checkVoiceReadiness` 第 4 个可选参数 `xasrInstalled`，X-ASR 未安装时不可开始聆听并引导去设置 |
+| `src/stores/app.svelte.ts` | `getXasrStatus()`、`downloadXasrModel()`（Tauri Channel 进度）与 `hud:xasr-status-updated` 监听 |
+| `src/App.svelte` | 启动加载 X-ASR 状态、刷新就绪检查、下载进度状态与 `onDownloadXasr` 处理，向设置页传 props |
+| `src/windows/SettingsDrawer.svelte` | 语音引擎下拉新增「X-ASR 流式识别（中英双语 · 极速）」；模型卡片显示约 162 MB、下载按钮与进度/错误；props 可选默认值，旧测试兼容 |
+| `src/lib/zh.ts` | 新增 X-ASR 相关中文词条/规则 |
+| `CHANGELOG.md` / `MODIFICATIONS.md` / `NOTICE` / `README.md` / `docs/x-asr-streaming.md` | 记录 v2.0.3-cn.3 改动、许可证说明与使用文档 |
+
 ## 未改动的部分
 
 界面汉化只做文案替换与 DOM 翻译，不改上游的截图、采集、对话、自动输入、快捷键等业务逻辑。
 v2.0.3-cn.2 的改动集中在本地 STT 子系统（VAD 参数、Whisper 预热/结果规范化/日志、可选构建特性）
-与对应设置项；上游其他核心逻辑保持原样。
+与对应设置项；v2.0.3-cn.3 在本地 STT 子系统内新增一条独立流式引擎，原有 Whisper 链路保留。
+上游其他核心逻辑保持原样。
 
 ## 已知问题
 
@@ -58,3 +83,5 @@ v2.0.3-cn.2 的改动集中在本地 STT 子系统（VAD 参数、Whisper 预热
 - 技术日志正文与 `ALL/ERROR/WARN/INFO` 日志级别筛选有意保留英文（与 `[INFO]` 等日志前缀一致）
 - Vulkan 后端只在 RTX 3060 Laptop + MinGW + Vulkan SDK 1.4 上实测；AMD / Intel 显卡未验证；没有 Vulkan SDK 的 CI 构建打出的安装包为纯 CPU
 - `stt_bench` 是开发工具，直接调用 whisper-rs，不经过应用层的简繁归一化
+- X-ASR 只做了 24 条合成 TTS 小样本评测，未测真实麦克风/噪声/口音；X-ASR 走 CPU 2 线程，不走 Vulkan
+- X-ASR 会忽略 `whisperLanguage`；仍偶有英文术语误识别（如 `cache avalanche`、`TypeScript`）

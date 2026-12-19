@@ -28,7 +28,8 @@ const READY_STATUS: FeatureReadiness = {
 export function checkVoiceReadiness(
   settings: AppSettings,
   apiKeysConfigured: Record<string, boolean>,
-  whisperModels: WhisperModelSpec[]
+  whisperModels: WhisperModelSpec[],
+  xasrInstalled = true
 ): FeatureReadiness {
   switch (settings.sttEngine) {
     case 'local_whisper': {
@@ -45,6 +46,17 @@ export function checkVoiceReadiness(
       }
       return READY_STATUS;
     }
+    case 'x_asr_streaming':
+      if (!xasrInstalled) {
+        return {
+          ready: false,
+          shortReason: 'X-ASR model not downloaded',
+          message:
+            'X-ASR streaming model not downloaded. Open Settings -> Audio & Whisper to download it.',
+          needsSettings: true,
+        };
+      }
+      return READY_STATUS;
     case 'groq_whisper':
       if (!apiKeysConfigured.groq) {
         return {

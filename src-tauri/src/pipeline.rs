@@ -10,6 +10,7 @@ use crate::skills::profile::CandidateProfile;
 use crate::stt::cloud_stt;
 use crate::stt::vad::{AdaptiveRmsVad, SileroVadGgml, TurnAction, TurnDetector, VadScorer};
 use crate::stt::whisper::{WhisperEngine, model_metadata};
+use crate::stt::xasr::{XAsrEngine, normalize_xasr_text};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -110,6 +111,7 @@ pub struct PipelineRuntime {
     pub http_client: reqwest::Client,
     pub download_client: reqwest::Client,
     pub whisper: Arc<WhisperEngine>,
+    pub xasr: Arc<XAsrEngine>,
     pub models_dir: PathBuf,
     pub history: Mutex<Vec<ChatMessage>>,
     pub last_watch_hash: Mutex<Option<[u8; 32]>>,
@@ -148,6 +150,7 @@ impl PipelineRuntime {
             http_client,
             download_client,
             whisper: Arc::new(WhisperEngine::new(models_dir.clone())),
+            xasr: Arc::new(XAsrEngine::new(models_dir.clone())),
             models_dir,
             history: Mutex::new(Vec::new()),
             last_watch_hash: Mutex::new(None),
@@ -158,6 +161,24 @@ impl PipelineRuntime {
     /// Preloads the local Whisper model and runs a silent warm-up pass in the background so the
     /// first real utterance doesn't pay model-load + GPU pipeline compilation latency.
     pub fn warmup_voice(&self, settings: &AppSettings) {
+        if matches!(settings.stt_engine, SttEngineMode::XAsrStreaming) {
+            if !self.xasr.is_installed() {
+                return;
+            }
+            let xasr = Arc::clone(&self.xasr);
+            tauri::async_runtime::spawn(async move {
+                let started = std::time::Instant::now();
+                match tokio::task::spawn_blocking(move || xasr.warmup()).await {
+                    Ok(Ok(())) => tracing::info!(
+                        elapsed_ms = started.elapsed().as_millis() as u64,
+                        "x-asr engine warmed up in background"
+                    ),
+                    Ok(Err(err)) => tracing::warn!(error = %err, "x-asr background warmup failed"),
+                    Err(err) => tracing::warn!(error = %err, "x-asr background warmup join error"),
+                }
+            });
+            return;
+        }
         if !matches!(settings.stt_engine, SttEngineMode::LocalWhisper)
             || !self.whisper.model_path(settings.whisper_model).is_file()
         {
@@ -177,6 +198,202 @@ impl PipelineRuntime {
                 Err(err) => tracing::warn!(error = %err, "whisper background warmup join error"),
             }
         });
+    }
+
+    /// Streaming X-ASR path: audio is fed into an OnlineStream as it arrives (VAD still owns
+    /// endpoints and the user's Pause Wait Time), so partial hypotheses are ready during speech
+    /// instead of waiting for the entire utterance plus a blocking Whisper pass.
+    #[cfg(target_os = "windows")]
+    fn start_xasr_listening(&self, app: AppHandle, settings: AppSettings) -> Result<(), String> {
+        let (tx, mut rx) = mpsc::unbounded_channel::<AudioChunk>();
+        let (err_tx, mut err_rx) = mpsc::unbounded_channel::<(AudioSourceKind, String)>();
+        let (stop_tx, mut stop_rx) = tokio::sync::oneshot::channel::<()>();
+        let capture = WindowsAudioCapture::with_error_channel(tx, err_tx);
+        let (mic_on, loopback_on) = match settings.audio_source_mode {
+            AudioSourceMode::Mic => (true, false),
+            AudioSourceMode::Loopback => (false, true),
+            AudioSourceMode::Dual => (true, true),
+        };
+        capture.start(mic_on, loopback_on)?;
+
+        let mut active_channels = usize::from(mic_on) + usize::from(loopback_on);
+        let xasr = Arc::clone(&self.xasr);
+        let silero_path = self.models_dir.join("ggml-silero-v5.1.2.bin");
+        let task = tauri::async_runtime::spawn(async move {
+            let recognizer = match xasr.recognizer() {
+                Ok(recognizer) => recognizer,
+                Err(err) => {
+                    let _ = app.emit("hud:audio-error", &err);
+                    let _ = app.emit("hud:listening-changed", false);
+                    return;
+                }
+            };
+            let load_scorer = || -> Box<dyn VadScorer> {
+                match SileroVadGgml::try_load(&silero_path) {
+                    Ok(vad) => Box::new(vad),
+                    Err(_) => Box::new(AdaptiveRmsVad::default()),
+                }
+            };
+            let mut mic_scorer = load_scorer();
+            let mut loop_scorer = load_scorer();
+            let mut mic_detector = TurnDetector::new(16_000, settings.vad_silence_ms);
+            let mut loop_detector = TurnDetector::new(16_000, settings.vad_silence_ms);
+            let mut mic_buf = Vec::<f32>::with_capacity(1024);
+            let mut loop_buf = Vec::<f32>::with_capacity(1024);
+            let mut mic_stream = recognizer.create_stream();
+            let mut loop_stream = recognizer.create_stream();
+            let mut mic_last_text = String::new();
+            let mut loop_last_text = String::new();
+
+            loop {
+                tokio::select! {
+                    maybe_chunk = rx.recv() => {
+                        let Some(chunk) = maybe_chunk else { break; };
+                        let (buf, scorer, detector, stream, last_text) = match chunk.source {
+                            AudioSourceKind::Microphone => (&mut mic_buf, &mut mic_scorer, &mut mic_detector, &mut mic_stream, &mut mic_last_text),
+                            AudioSourceKind::Loopback => (&mut loop_buf, &mut loop_scorer, &mut loop_detector, &mut loop_stream, &mut loop_last_text),
+                        };
+                        buf.extend_from_slice(&chunk.samples);
+
+                        while buf.len() >= 512 {
+                            let frame: Vec<f32> = buf.drain(..512).collect();
+                            let prob = scorer.speech_probability(&frame);
+                            stream.accept_waveform(16_000, &frame);
+                            while recognizer.is_ready(stream) {
+                                recognizer.decode(stream);
+                            }
+                            let current = xasr_current_text(&recognizer, stream);
+                            let action = detector.push_frame(chunk.source, &frame, prob);
+                            // X-ASR decodes every 480 ms of audio and exposes new partial text as
+                            // soon as a chunk is ready. Emit each new hypothesis while the turn is
+                            // active instead of waiting for TurnDetector's 450 ms partial tick
+                            // (which regularly lands just before the next decoder chunk is ready).
+                            let active = detector.is_active();
+                            if active && !current.is_empty() && current != *last_text {
+                                *last_text = current.clone();
+                                let turn_seq = NEXT_TRANSCRIPT_TURN.load(Ordering::Acquire);
+                                let _ = app.emit(
+                                    "hud:transcript-line",
+                                    TranscriptEventPayload {
+                                        id: format!("live-{turn_seq}"),
+                                        speaker: speaker_label(chunk.source),
+                                        text: current.clone(),
+                                        is_final: false,
+                                        timestamp: now_ms(),
+                                    },
+                                );
+                                tracing::info!(channel = speaker_label(chunk.source), "x-asr partial transcript emitted");
+                            }
+                            match action {
+                                TurnAction::None | TurnAction::EmitPartial { .. } => {}
+                                TurnAction::FinalizeTurn { source, .. } => {
+                                    tracing::info!(
+                                        current_chars = current.chars().count(),
+                                        "x-asr endpoint reached"
+                                    );
+                                    // Extra padding beyond the VAD hangover guarantees the 480 ms
+                                    // chunk has enough right context for the trailing characters.
+                                    let flushed = xasr_flush_stream(&recognizer, stream);
+                                    tracing::info!(
+                                        flushed_chars = flushed.chars().count(),
+                                        "x-asr endpoint flushed"
+                                    );
+                                    let final_text = if flushed.is_empty() { current } else { flushed };
+                                    let turn_seq = NEXT_TRANSCRIPT_TURN.fetch_add(1, Ordering::AcqRel) + 1;
+                                    if !final_text.is_empty() {
+                                        let chars = final_text.chars().count();
+                                        let _ = app.emit(
+                                            "hud:transcript-line",
+                                            TranscriptEventPayload {
+                                                id: format!("turn-{turn_seq}"),
+                                                speaker: speaker_label(source),
+                                                text: final_text,
+                                                is_final: true,
+                                                timestamp: now_ms(),
+                                            },
+                                        );
+                                        tracing::info!(channel = speaker_label(source), chars, "x-asr turn finalized");
+                                    }
+                                    *stream = recognizer.create_stream();
+                                    last_text.clear();
+                                }
+                            }
+                        }
+                    }
+                    maybe_err = err_rx.recv() => {
+                        if let Some((src, err)) = maybe_err {
+                            active_channels = active_channels.saturating_sub(1);
+                            let label = match src {
+                                AudioSourceKind::Microphone => "Microphone audio disconnected/unavailable",
+                                AudioSourceKind::Loopback => "Speaker loopback audio unavailable",
+                            };
+                            let _ = app.emit("hud:audio-error", format!("{label}: {err}"));
+                            if active_channels == 0 {
+                                let _ = app.emit("hud:listening-changed", false);
+                                break;
+                            }
+                        }
+                    }
+                    _ = &mut stop_rx => {
+                        while let Ok(chunk) = rx.try_recv() {
+                            let (buf, scorer, detector, stream) = match chunk.source {
+                                AudioSourceKind::Microphone => (&mut mic_buf, &mut mic_scorer, &mut mic_detector, &mut mic_stream),
+                                AudioSourceKind::Loopback => (&mut loop_buf, &mut loop_scorer, &mut loop_detector, &mut loop_stream),
+                            };
+                            buf.extend_from_slice(&chunk.samples);
+                            while buf.len() >= 512 {
+                                let frame: Vec<f32> = buf.drain(..512).collect();
+                                let prob = scorer.speech_probability(&frame);
+                                stream.accept_waveform(16_000, &frame);
+                                while recognizer.is_ready(stream) {
+                                    recognizer.decode(stream);
+                                }
+                                let _ = detector.push_frame(chunk.source, &frame, prob);
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+
+            // Manual stop (Alt+R / toggling mic) or one channel disconnecting: flush any active
+            // utterance through the streaming graph before emitting its final turn.
+            for (detector, stream, last_text) in [
+                (&mut mic_detector, &mut mic_stream, &mut mic_last_text),
+                (&mut loop_detector, &mut loop_stream, &mut loop_last_text),
+            ] {
+                if let TurnAction::FinalizeTurn { source, .. } = detector.drain() {
+                    let flushed = xasr_flush_stream(&recognizer, stream);
+                    let final_text = if flushed.is_empty() {
+                        last_text.clone()
+                    } else {
+                        flushed
+                    };
+                    let turn_seq = NEXT_TRANSCRIPT_TURN.fetch_add(1, Ordering::AcqRel) + 1;
+                    if !final_text.is_empty() {
+                        let _ = app.emit(
+                            "hud:transcript-line",
+                            TranscriptEventPayload {
+                                id: format!("turn-{turn_seq}"),
+                                speaker: speaker_label(source),
+                                text: final_text,
+                                is_final: true,
+                                timestamp: now_ms(),
+                            },
+                        );
+                    }
+                }
+            }
+        });
+
+        if let Ok(mut guard) = self.audio_worker.lock() {
+            *guard = Some(ActiveAudioPipeline {
+                capture,
+                stop_tx: Some(stop_tx),
+                task,
+            });
+        }
+        Ok(())
     }
 
     pub fn set_history(&self, messages: Vec<ChatMessage>) {
@@ -229,6 +446,14 @@ impl PipelineRuntime {
                     ));
                 }
             }
+            SttEngineMode::XAsrStreaming => {
+                if !self.xasr.is_installed() {
+                    return Err(
+                        "X-ASR streaming model isn't downloaded yet. Open Settings -> Audio & Whisper to download it, or switch Voice Recognition Engine."
+                            .to_string(),
+                    );
+                }
+            }
             SttEngineMode::GroqWhisper if secrets::load_api_key("groq").is_none() => {
                 return Err("Groq Whisper needs a Groq API key in Settings -> AI Models (or switch to Offline Voice).".to_string());
             }
@@ -250,6 +475,11 @@ impl PipelineRuntime {
                 );
             }
             _ => {}
+        }
+
+        #[cfg(target_os = "windows")]
+        if settings.stt_engine == SttEngineMode::XAsrStreaming {
+            return self.start_xasr_listening(app, settings);
         }
 
         #[cfg(target_os = "windows")]
@@ -687,6 +917,38 @@ fn analyze_captured_frame(
     }
 }
 
+#[cfg(target_os = "windows")]
+fn xasr_current_text(
+    recognizer: &sherpa_onnx::OnlineRecognizer,
+    stream: &sherpa_onnx::OnlineStream,
+) -> String {
+    recognizer
+        .get_result(stream)
+        .map(|result| normalize_xasr_text(&result.text))
+        .unwrap_or_default()
+}
+
+/// Feeds ~0.5 s of silence then signals end-of-input so the streaming model can emit its final
+/// words; this is only done once at an endpoint (or manual stop), never per audio chunk.
+#[cfg(target_os = "windows")]
+fn xasr_flush_stream(
+    recognizer: &sherpa_onnx::OnlineRecognizer,
+    stream: &sherpa_onnx::OnlineStream,
+) -> String {
+    let silence = [0.0_f32; 512];
+    for _ in 0..16 {
+        stream.accept_waveform(16_000, &silence);
+        while recognizer.is_ready(stream) {
+            recognizer.decode(stream);
+        }
+    }
+    stream.input_finished();
+    while recognizer.is_ready(stream) {
+        recognizer.decode(stream);
+    }
+    xasr_current_text(recognizer, stream)
+}
+
 async fn transcribe_turn(
     whisper: &Arc<WhisperEngine>,
     http: &reqwest::Client,
@@ -702,6 +964,10 @@ async fn transcribe_turn(
                 .await
                 .map_err(|e| format!("whisper task join error: {e}"))?
         }
+        SttEngineMode::XAsrStreaming => Err(
+            "X-ASR streaming audio is transcribed incrementally and never reaches transcribe_turn"
+                .to_string(),
+        ),
         SttEngineMode::GroqWhisper => {
             let key = secrets::load_api_key("groq")
                 .ok_or_else(|| "Missing Groq API key in Credential Manager".to_string())?;

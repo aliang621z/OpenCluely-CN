@@ -160,6 +160,7 @@ pub async fn transcribe_cloud(
             Ok(body.display_text.unwrap_or_default().trim().to_string())
         }
         SttEngineMode::LocalWhisper => Err("local whisper selected".to_string()),
+        SttEngineMode::XAsrStreaming => Err("x-asr streaming selected".to_string()),
     }
 }
 

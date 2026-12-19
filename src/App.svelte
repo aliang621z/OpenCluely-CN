@@ -22,6 +22,8 @@
     TyperStatusPayload,
     WhisperModelId,
     WhisperModelSpec,
+    XAsrDownloadProgress,
+    XAsrStatus,
   } from './lib/types';
   import CommandPill from './windows/CommandPill.svelte';
   import AnswerDeck from './windows/AnswerDeck.svelte';
@@ -57,6 +59,8 @@
   let apiKeysConfigured = $state<Record<string, boolean>>({});
   let whisperModels = $state<WhisperModelSpec[]>([]);
   let downloadProgress = $state<ModelDownloadProgress | null>(null);
+  let xasrStatus = $state<XAsrStatus | null>(null);
+  let xasrDownloadProgress = $state<XAsrDownloadProgress | null>(null);
   let appLogs = $state<LogEntry[]>([]);
   let profile = $state<CandidateProfile>({ resumeSummary: '', targetRole: '', jobDescription: '' });
   let listening = $state(false);
@@ -96,7 +100,9 @@
   let voiceRuntimeError = $state<string | null>(null);
   let lastVoiceConfigSig = '';
 
-  const voiceReadiness = $derived(checkVoiceReadiness(settings, apiKeysConfigured, whisperModels));
+  const voiceReadiness = $derived(
+    checkVoiceReadiness(settings, apiKeysConfigured, whisperModels, xasrStatus?.installed ?? false)
+  );
   const aiReadiness = $derived(checkAiReadiness(settings, apiKeysConfigured));
   const voiceBlockedReason = $derived(
     bootLoaded ? (!voiceReadiness.ready ? voiceReadiness.message : voiceRuntimeError) : null
@@ -108,6 +114,7 @@
     const sig = [
       settings.sttEngine,
       settings.whisperModel,
+      Boolean(xasrStatus?.installed),
       settings.audioSourceMode,
       installed,
       Boolean(apiKeysConfigured.groq),
@@ -300,6 +307,7 @@
       bootLoaded = true;
       if (surface === 'pill' || surface === 'answer' || surface === 'settings') {
         whisperModels = await hud.listWhisperModels();
+        xasrStatus = await hud.getXasrStatus();
       }
     } catch {
       // Ignore outside native Tauri context
@@ -348,6 +356,9 @@
       }),
       hud.onWhisperModelsUpdated((models) => {
         whisperModels = models;
+      }),
+      hud.onXasrStatusUpdated((status) => {
+        xasrStatus = status;
       }),
       hud.onFeatureError((msg) => {
         showDropFeedback(msg);
@@ -465,6 +476,7 @@
         globalSettingsHotkeyRegistered = await hud.isSettingsShortcutRegistered();
         if (surface === 'pill' || surface === 'answer' || surface === 'settings') {
           whisperModels = await hud.listWhisperModels();
+          xasrStatus = await hud.getXasrStatus();
         }
         if (surface === 'settings') {
           profile = await hud.getCandidateProfile();
@@ -550,6 +562,32 @@
         error: cancelled ? null : msg,
       };
       void hud.logFrontendEvent(cancelled ? 'INFO' : 'ERROR', 'whisper', `Download ${modelId}: ${msg}`);
+    }
+  }
+
+  async function handleDownloadXasr() {
+    xasrDownloadProgress = {
+      downloadedBytes: 0,
+      percent: 0,
+      done: false,
+      status: 'downloading',
+    };
+    try {
+      await hud.downloadXasrModel((prog) => {
+        xasrDownloadProgress = prog;
+      });
+      xasrStatus = await hud.getXasrStatus();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const cancelled = msg.toLowerCase().includes('cancel');
+      xasrDownloadProgress = {
+        downloadedBytes: 0,
+        percent: 0,
+        done: true,
+        status: cancelled ? 'cancelled' : 'error',
+        error: cancelled ? null : msg,
+      };
+      void hud.logFrontendEvent(cancelled ? 'INFO' : 'ERROR', 'xasr', `Download X-ASR: ${msg}`);
     }
   }
 </script>
@@ -643,6 +681,8 @@
     {apiKeysConfigured}
     {whisperModels}
     {downloadProgress}
+    {xasrStatus}
+    {xasrDownloadProgress}
     {profile}
     {githubStats}
     logs={appLogs}
@@ -653,6 +693,7 @@
       void hud.setProviderApiKey(provider, key).then((keys) => (apiKeysConfigured = keys))}
     onVerifyKey={(provider, key, baseUrl) => hud.verifyProviderKey(provider, key, baseUrl)}
     onDownloadWhisper={handleDownloadWhisper}
+    onDownloadXasr={handleDownloadXasr}
     onPauseDownload={() => {
       if (downloadProgress) downloadProgress = { ...downloadProgress, status: 'paused' };
       void hud.pauseWhisperDownload();

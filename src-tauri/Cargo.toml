@@ -16,6 +16,8 @@ tauri-build = { version = "2", features = [] }
 [features]
 # 可选：启用 whisper.cpp 的 Vulkan GPU 后端（需要 Vulkan SDK，见 docs 里的实测记录）
 vulkan = ["whisper-rs/vulkan"]
+# 可选：使用官方 GitHub Release 的共享库（本地 GNU 工具链构建时需要；CI 用默认静态库）
+sherpa-shared = ["sherpa-onnx/shared"]
 
 [dependencies]
 tauri = { version = "2", features = [] }
@@ -36,6 +38,7 @@ eventsource-stream = "0.2"
 futures-util = "0.3"
 whisper-rs = "0.16"
 ferrous-opencc = { version = "0.4.0", default-features = false, features = ["t2s-conversion"] }
+sherpa-onnx = { version = "=2.0.4", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 wasapi = "0.27"

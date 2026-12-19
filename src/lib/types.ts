@@ -11,7 +11,12 @@ export type LlmProviderId =
   | 'ollama'
   | 'custom';
 
-export type SttEngineMode = 'local_whisper' | 'groq_whisper' | 'deepgram' | 'azure_rest';
+export type SttEngineMode =
+  | 'local_whisper'
+  | 'x_asr_streaming'
+  | 'groq_whisper'
+  | 'deepgram'
+  | 'azure_rest';
 
 export type WhisperModelId = 'base.en.q5_1' | 'small.q5_0' | 'large-v3-turbo-q5_0';
 
@@ -136,6 +141,21 @@ export interface ModelDownloadProgress {
   percent: number;
   done: boolean;
   status: 'downloading' | 'paused' | 'cancelled' | 'error' | 'done';
+  error?: string | null;
+}
+
+export interface XAsrStatus {
+  installed: boolean;
+  approxMb: number;
+  name: string;
+}
+
+export interface XAsrDownloadProgress {
+  downloadedBytes: number;
+  totalBytes?: number | null;
+  percent: number;
+  done: boolean;
+  status: string;
   error?: string | null;
 }
 

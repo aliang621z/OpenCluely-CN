@@ -340,6 +340,15 @@ export const DICT: Record<string, string> = {
   'All models via single key': '一个密钥调用所有模型',
   '100% offline · No API key': '100% 离线 · 无需 API 密钥',
   'Offline Voice (No API Key)': '离线语音（无需 API 密钥）',
+  'X-ASR Streaming (Fast Chinese + English)': 'X-ASR 流式识别（中英双语 · 极速）',
+  'X-ASR 480 ms Streaming (Chinese + English)': 'X-ASR 480 毫秒流式模型（中英双语）',
+  'X-ASR model not downloaded': 'X-ASR 模型未下载',
+  'X-ASR streaming model not downloaded. Open Settings -> Audio & Whisper to download it.':
+    'X-ASR 流式模型未下载。请在 设置 → 音频与 Whisper 里下载。',
+  'Extracting model files...': '正在解压模型文件…',
+  'Download failed:': '下载失败：',
+  'Downloading...': '下载中…',
+  'Another speech model download is already in progress.': '已有其他语音模型正在下载，请稍后再试。',
   'Groq Cloud Voice': 'Groq 云端语音',
   'Local Ollama': '本地 Ollama',
   'Ollama (Local)': 'Ollama（本地）',
@@ -434,6 +443,10 @@ export const RULES: Array<[RegExp, string]> = [
   [
     /^Voice model \(([^)]+)\) not downloaded\. Open Settings -> Audio & Whisper\.$/,
     '语音模型（$1）未下载。请在 设置 → 音频与 Whisper 里下载。',
+  ],
+  [
+    /^X-ASR streaming model isn't downloaded yet\. Open Settings -> Audio & Whisper to download it, or switch Voice Recognition Engine\.$/,
+    'X-ASR 流式模型尚未下载。请到 设置 → 音频与 Whisper 里下载，或切换语音识别引擎。',
   ],
   [
     /^Groq API key not set for Voice\. Add it in Settings -> AI Models or switch to Offline Voice\.$/,
