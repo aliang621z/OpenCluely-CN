@@ -43,6 +43,7 @@
 | 应用数据 | `dev.opencluely.app` | `io.github.aliang621z.opencluelycn`（**可与官方版共存**） |
 | 文档 | 英文 README | 中文 README + `MODIFICATIONS.md` + `NOTICE` |
 | 本地语音 | 仅 Whisper、停顿 1800 ms、字幕 900 ms 刷新、无预热 | **新增 X-ASR 480 ms 流式中英双语（边说边出字幕）；Whisper 停顿时长/刷新/预热/可选 Vulkan 全保留** |
+| 答案窗口缩放 | 仅约 5 个物理像素的原生边框 | **32 px 边缘 / 48 px 四角拖拽热区 + 光标 + 尺寸记忆** |
 
 ## 🌏 汉化覆盖
 
@@ -62,6 +63,7 @@
 - **更新链路自持**：更新检查与 Releases 请求固定本仓库
 - **干净卸载**：独立 `identifier`，控制面板可单独卸载，不影响官方版
 - **发布即用**：Release 包内已带 MinGW 运行库与 WebView2 加载器，解压双击即可
+- **答案窗口自由缩放**：四边 32 px、四角 48×48 px 拖拽热区（顶边 8 px），悬停显示缩放光标、右下角有握把提示；尺寸写入本地存储，重启后自动恢复（v2.0.3-cn.4 新增）
 
 ## 🎙 本地语音识别
 
@@ -76,6 +78,11 @@
 - 模型 `X-ASR 480ms Zipformer transducer int8`（Apache-2.0），归一化合并 `G R P C → GRPC` 等拆开的缩写并统一简体
 
 完整数据、链路、构建方式与限制见 **[X-ASR 流式双语语音识别实录](docs/x-asr-streaming.md)**。
+
+> 2026-12-20 追加 **SenseVoice-small int8** 同批对比：纯解码 RTF 0.109 略快于 X-ASR 的 0.155，
+> 但 SenseVoice 是整段离线模型（说话中无字幕，说完还要约 0.6 s），混合句 CER 3.59% 也高于
+> X-ASR 的 1.91%——所以仍保留 X-ASR 480 ms 为推荐流式引擎。详见
+> [SenseVoice-small 对比实录](docs/sensevoice-comparison.md)。
 
 ### Whisper 本地优化（v2.0.3-cn.2）
 
@@ -103,7 +110,7 @@
 `OpenCluely-CN_*_windows-x64.zip`，解压即用：
 
 ```
-OpenCluely-CN-2.0.3-cn.3/
+OpenCluely-CN-2.0.3-cn.4/
 ├── opencluely.exe                   主程序
 ├── WebView2Loader.dll               WebView2 加载器
 ├── libstdc++-6.dll                  MinGW 运行库
@@ -202,8 +209,11 @@ src-tauri/            Rust 后端（窗口、Whisper、截图、自动输入）
 docs/banner.svg       README 头图
 docs/local-speech-optimization.md  本地语音识别优化实录（参数、基准、构建细节）
 docs/x-asr-streaming.md            X-ASR 流式中英双语引擎实录（模型、链路、基准）
+docs/sensevoice-comparison.md     SenseVoice-small 同批对比（为什么继续用 X-ASR 480 ms）
+docs/window-resize.md             答案窗口拖拽缩放与尺寸记忆（热区、实现、实机验证）
 src-tauri/examples/stt_bench.rs    Whisper 离线基准（2–10 秒切片）
 src-tauri/src/stt/xasr.rs          X-ASR 流式引擎（sherpa-onnx）
+src/lib/windowResize.ts           答案窗口自绘缩放热区 / 光标 / 尺寸记忆
 MODIFICATIONS.md      逐文件改动清单（Apache-2.0 §4(b)）
 NOTICE                上游归属声明
 CHANGELOG.md          版本记录
@@ -225,6 +235,17 @@ CHANGELOG.md          版本记录
 要边听边出字幕、中英混说更准，选 v2.0.3-cn.3 的 **X-ASR 480 ms 流式识别**（需下载约 162 MB 模型，CPU 2 线程）；
 要纯离线 Whisper + Vulkan 的成熟路线，保留「本地 Whisper」即可。两者可在设置里随时切换，详见
 [X-ASR 流式双语语音识别实录](docs/x-asr-streaming.md)。
+
+**Q：SenseVoice 更快吗？为什么没换成它？**
+同一批 24 条测试里 SenseVoice-small int8（CPU 2 线程）整段纯解码 RTF 0.109，确实略快于 X-ASR 的
+0.155；但它是**非流式整段离线模型**：说话时没有实时字幕，要等整句说完再约 0.6 s 才出字，且混合句
+CER 3.59% 高于 X-ASR 的 1.91%。实时跟上面试官说话的需求下继续保留 **X-ASR 480 ms**；数据见
+[SenseVoice-small 对比实录](docs/sensevoice-comparison.md)。
+
+**Q：实时聆听时一直没有字幕？**
+先检查 Windows 系统主音量。X-ASR 默认走「扬声器回放（loopback）」，采集的是系统正在播放的声音；
+实测主音量只有 1%（并未静音）时 VAD 会把所有声音当静音，TTS/面试官语音都不会转写。调到正常音量
+（实测 60%）立即恢复。另请确认设置里的音频来源正确、日志有 `live audio listening started`。
 
 **Q：界面里还有英文？**
 技术日志正文、模型名、代码块刻意保留英文；若发现其他漏翻，欢迎提 [Issue](https://github.com/aliang621z/OpenCluely-CN/issues) 并附截图。

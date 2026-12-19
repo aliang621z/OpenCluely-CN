@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import {
     AlertCircle,
     ChevronLeft,
@@ -23,10 +23,17 @@
     Trash2,
     X,
   } from 'lucide-svelte';
-  import { handleDragRegionMouseDown } from '../lib/drag';
+  import { handleDragRegionMouseDown, isInteractiveDragTarget } from '../lib/drag';
   import { renderAssistantMarkdown } from '../lib/markdown';
   import { errorNeedsSettingsAction } from '../lib/readiness';
   import { stripReasoningTags } from '../lib/sanitizer';
+  import {
+    handleWindowResizePointerDown,
+    resizeCursorFor,
+    resizeDirectionAt,
+    restoreStoredWindowSize,
+    storeWindowSize,
+  } from '../lib/windowResize';
   import type { AnswerEntry, AppSettings, ChatSession, TranscriptLine, TyperStatusPayload } from '../lib/types';
 
   interface Props {
@@ -113,6 +120,43 @@
   let lastSnippetCount = 0;
   let lastFocusTick = 0;
   let lastPanicTick = 0;
+
+  onMount(() => {
+    let saveTimer: ReturnType<typeof setTimeout> | null = null;
+    void restoreStoredWindowSize();
+
+    function handleResize() {
+      if (saveTimer) clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => {
+        saveTimer = null;
+        storeWindowSize({ width: window.innerWidth, height: window.innerHeight });
+      }, 160);
+    }
+
+    function handlePointerMove(event: PointerEvent) {
+      if (event.buttons !== 0 || isInteractiveDragTarget(event.target)) {
+        document.documentElement.style.cursor = '';
+        return;
+      }
+      const direction = resizeDirectionAt(event.clientX, event.clientY, window.innerWidth, window.innerHeight);
+      document.documentElement.style.cursor = resizeCursorFor(direction);
+    }
+
+    function resetCursor() {
+      document.documentElement.style.cursor = '';
+    }
+
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    window.addEventListener('blur', resetCursor);
+    return () => {
+      if (saveTimer) clearTimeout(saveTimer);
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('blur', resetCursor);
+      resetCursor();
+    };
+  });
 
   const effectiveSessions = $derived(
     sessions.length > 0
@@ -309,6 +353,9 @@
 
 <div class="w-full h-full p-1">
   <div
+    onpointerdowncapture={(event) => {
+      handleWindowResizePointerDown(event, window.innerWidth, window.innerHeight);
+    }}
     class="hud-surface relative w-full h-full rounded-2xl flex flex-col overflow-hidden text-slate-100 {settings.stealth.opaqueMode ? 'opaque-mode' : ''} {fileDragActive ? 'ring-1 ring-emerald-400/75' : ''}"
     style={surfaceStyle}
   >
@@ -833,5 +880,15 @@
         </div>
       </div>
     </div>
+
+    <!-- Resize grip hint; the actual resize target is the full 32px rim + 48px corner handled on pointerdown -->
+    <span
+      class="pointer-events-none absolute bottom-0.5 right-0.5 flex h-4 w-4 items-center justify-center text-slate-600/80"
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 16 16" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+        <path d="M6.5 14 14 6.5M10 14 14 10M13 14 14 13" />
+      </svg>
+    </span>
   </div>
 </div>

@@ -1,5 +1,24 @@
 # 更新记录
 
+## v2.0.3-cn.4 — 2026-12-20
+
+答案窗口现在可以真正自由拉大缩小并记住尺寸；同时补上对 SenseVoice-small 的同批实测对比，
+确认继续保留 X-ASR 480 ms 流式引擎。详见 [window-resize.md](docs/window-resize.md) 与
+[sensevoice-comparison.md](docs/sensevoice-comparison.md)。
+
+**新增**
+- 答案窗口自绘缩放热区：左右/下边 32 CSS px、顶边 8 CSS px、四角 48×48 CSS px（760×480@150% 下命中面积约为原先 5 物理像素边框的 7.3 倍）；悬停时显示 `ew/ns/nesw/nwse-resize` 光标，右下角有握把提示，仍走 Tauri 原生 `startResizeDragging`
+- 答案窗口尺寸记忆：`localStorage` 键 `opencluely.answer-window-size.v1`，`resize` 事件 160 ms debounce 写入，启动 `onMount` 时用 `LogicalSize` 恢复（520×280 至 4096×2560 校验）
+- `src/lib/windowResize.ts` + `src/lib/windowResize.test.ts`（7 个单测）
+- 文档：`docs/window-resize.md`、`docs/sensevoice-comparison.md`
+
+**优化**
+- `src-tauri/capabilities/default.json` 加入 `core:window:allow-start-resize-dragging` 与 `core:window:allow-set-size`
+- SenseVoice-small int8 24 条 TTS 对比：纯中文/纯英文均 0% CER，混合句 CER 3.59%、整句一致 7/10、RTF 0.109；但为整段离线模型无实时字幕，混合句不如 X-ASR 480 ms（CER 1.91%、8/10、首次出字 0.64 s），不切换
+- 验证：`npm run check` 0 errors/0 warnings，`npm test` 8 文件 41 通过，`cargo clippy --all-targets -D warnings` 与 `cargo test` 通过；真实鼠标拖拽实机验证 836×480 → 888×494，重启恢复
+- 排障补记：X-ASR loopback 在 Windows 主音量 1%（未静音）时收不到有效语音（VAD 判静音）；调到 60% 后
+  partial/final 与 53 字 final 正常。已写入 README FAQ 与 docs/x-asr-streaming.md。
+
 ## v2.0.3-cn.3 — 2026-12-19
 
 本地语音新增 **X-ASR 480 ms 流式中英双语引擎**：说话过程中持续出字幕，不再等静音判停后整段重算 Whisper。数据与原理见 [docs/x-asr-streaming.md](docs/x-asr-streaming.md)。

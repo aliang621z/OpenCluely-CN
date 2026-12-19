@@ -130,8 +130,8 @@ cargo build --release --features tauri/custom-protocol,vulkan,sherpa-shared
 - GitHub Actions 的 MSVC 安装包仍用 `npm run check`、`cargo fmt --check`、`cargo clippy --all-targets
   -D warnings`、`cargo test` 与 `npx tauri build --bundles nsis`（**不带** `sherpa-shared`，走 crate 默认
   静态链接）；本次改动没有修改 `.github/workflows/`。
-- 构建输出：`D:\DSH-Lab\target\opencluely\release\opencluely.exe`（86,154,506 字节，
-  SHA-256 `065304FDE7255A301A5A2F4149577A44621092D3E8F9609D828B4DACC6836076`，2026-12-19 23:23:46），
+- 构建输出：`D:\DSH-Lab\target\opencluely\release\opencluely.exe`（86,159,114 字节，
+  SHA-256 `FABCE80AEAE9288A26D3D0793DB77D702BB289A00B2187A547AD7AA2E50C5027`，2026-12-20 00:56:28），
   已部署到 `D:\OpenCluely\opencluely.exe`。
 
 ## 已知边界
@@ -143,3 +143,12 @@ cargo build --release --features tauri/custom-protocol,vulkan,sherpa-shared
 - X-ASR 只做自动中英识别，忽略 `whisper_language`；保留的 `local_whisper` 引擎仍按原设置工作。
 - 模型下载首次需联网访问 GitHub Releases（可断点续传）；解压依赖 Windows 自带的 `tar`。
 - 不是 GPU 推理；2 线程 CPU 占用随语音持续存在，RTF 数据仅来自本机 Ryzen 7 6800H。
+
+## 排障：实时聆听时一直没有字幕
+
+- 「扬声器回放（loopback）」采集的是系统正在播放的声音。实测 Windows 主音量被调到 **1%**（-67.5 dB，
+  并未静音）时，送入 VAD 的峰值只有约 0.0015，`Silero VAD` 始终判断为静音；日志里完全看不到
+  X-ASR 转写，很容易误判成模型故障。把系统主音量调到正常值（实测 **60%**）后，同一段音频立即
+  恢复播放中约 480 ms 出一条 partial、说完按停顿时长出 final。
+- 若刚重启过聆听，先确认日志有 `live audio listening started` 与 `x-asr streaming model loaded`；
+  再检查输出设备、系统主音量，以及设置里的「音频来源」是否为你正在发声的设备。

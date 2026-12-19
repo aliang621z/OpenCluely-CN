@@ -13,8 +13,12 @@
 | `docs/banner.svg` | README 头图（自绘，无第三方素材） |
 | `docs/local-speech-optimization.md` | 本地语音优化实录：参数、基准数据、Vulkan 构建细节、已知边界 |
 | `docs/x-asr-streaming.md` | X-ASR 流式双语引擎实录：模型来源、流式链路、24 条 TTS 对比基准与构建边界 |
+| `docs/sensevoice-comparison.md` | SenseVoice-small int8 同批 24 条对比、错误样例与不切换的理由 |
+| `docs/window-resize.md` | 答案窗口拖拽缩放热区 / 光标 / 尺寸记忆的设计与实机验证 |
 | `src-tauri/examples/stt_bench.rs` | 开发用 Whisper 离线基准：读 16 kHz 单声道 WAV，测模型加载与 2/4/6/8/10 秒片段推理耗时 |
 | `src-tauri/src/stt/xasr.rs` | `XAsrEngine`：加载 X-ASR 480 ms 模型（sherpa-onnx 2.0.4）、预热、断点续传下载/解压、文本归一化 |
+| `src/lib/windowResize.ts` | 答案窗口自绘缩放热区、光标映射、捕获阶段 pointerdown 入口与 localStorage 尺寸记忆 |
+| `src/lib/windowResize.test.ts` | 上述纯函数 7 个单测（方向/角落/面积/控件放行/存储校验） |
 | `NOTICE` | 上游归属声明（Apache-2.0 §4(d)） |
 | `MODIFICATIONS.md` | 本文件 |
 | `CHANGELOG.md` | 版本记录 |
@@ -68,12 +72,22 @@
 | `src/lib/zh.ts` | 新增 X-ASR 相关中文词条/规则 |
 | `CHANGELOG.md` / `MODIFICATIONS.md` / `NOTICE` / `README.md` / `docs/x-asr-streaming.md` | 记录 v2.0.3-cn.3 改动、许可证说明与使用文档 |
 
+## v2.0.3-cn.4：答案窗口缩放 + SenseVoice 对比
+
+| 文件 | 改动 |
+| :-- | :-- |
+| `src/lib/windowResize.ts` | 新增：`ANSWER_RESIZE_EDGE_PX=32`、`ANSWER_RESIZE_TOP_EDGE_PX=8`、`ANSWER_RESIZE_CORNER_PX=48`、最小 520×280；`resizeDirectionAt()`、`resizeCursorFor()`、`handleWindowResizePointerDown()`、`loadStoredWindowSize()` / `storeWindowSize()` / `restoreStoredWindowSize()`（`LogicalSize`，键 `opencluely.answer-window-size.v1`） |
+| `src/lib/windowResize.test.ts` | 新增 7 个单测（方向/角落/光标、面积 ≥6×、捕获阶段抑制下层点击、控件放行/忽略右键、存储往返与下限） |
+| `src/windows/AnswerDeck.svelte` | `onMount` 注册 resize debounce 保存、pointermove 光标提示、blur 复位与 cleanup；`.hud-surface` 捕获阶段 `onpointerdowncapture` 调用 `handleWindowResizePointerDown`；右下角加 `aria-hidden` 握把 SVG |
+| `src-tauri/capabilities/default.json` | 新增 `core:window:allow-start-resize-dragging`、`core:window:allow-set-size` |
+| `README.md` / `CHANGELOG.md` / `MODIFICATIONS.md` / `docs/window-resize.md` / `docs/sensevoice-comparison.md` | 记录 v2.0.3-cn.4 改动、SenseVoice 对比数据与缩放验证 |
+
 ## 未改动的部分
 
 界面汉化只做文案替换与 DOM 翻译，不改上游的截图、采集、对话、自动输入、快捷键等业务逻辑。
 v2.0.3-cn.2 的改动集中在本地 STT 子系统（VAD 参数、Whisper 预热/结果规范化/日志、可选构建特性）
-与对应设置项；v2.0.3-cn.3 在本地 STT 子系统内新增一条独立流式引擎，原有 Whisper 链路保留。
-上游其他核心逻辑保持原样。
+与对应设置项；v2.0.3-cn.3 在本地 STT 子系统内新增一条独立流式引擎，原有 Whisper 链路保留；
+v2.0.3-cn.4 只改答案窗口的拖拽缩放/尺寸记忆与文档，未切换语音引擎。上游其他核心逻辑保持原样。
 
 ## 已知问题
 
@@ -85,3 +99,5 @@ v2.0.3-cn.2 的改动集中在本地 STT 子系统（VAD 参数、Whisper 预热
 - `stt_bench` 是开发工具，直接调用 whisper-rs，不经过应用层的简繁归一化
 - X-ASR 只做了 24 条合成 TTS 小样本评测，未测真实麦克风/噪声/口音；X-ASR 走 CPU 2 线程，不走 Vulkan
 - X-ASR 会忽略 `whisperLanguage`；仍偶有英文术语误识别（如 `cache avalanche`、`TypeScript`）
+- 答案窗口拖拽缩放只在 Windows 11 150% 缩放 + 单屏实测；多屏/其它缩放比例未逐一验证
+- 自动化必须模拟「按下 → 稍停 → 分步移动 → 松开」；几毫秒内瞬时拖动可能被系统忽略（非程序故障）
